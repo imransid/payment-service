@@ -38,8 +38,8 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 8 | Inbound webhooks | done | 174f117 |
 | 9 | Outbox and outbound webhooks | done | 143ee99 |
 | 10 | Refunds | done | c491539 |
-| 11 | Reconciliation and cleanup jobs | done | see git log |
-| 12 | Hardening | in progress | |
+| 11 | Reconciliation and cleanup jobs | done | b6a88c9 |
+| 12 | Hardening | done | see git log |
 
 ## Gate results
 
@@ -49,6 +49,7 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 9 | 394 passed | 105 passed, 1 skipped (live Kashier, no keys) | 67 requests, 201 assertions, 0 failed |
 | 10 | 424 passed | 130 passed, 1 skipped (live Kashier, no keys) | 97 requests, 285 assertions, 0 failed |
 | 11 | 433 passed | 137 passed, 1 skipped (live Kashier, no keys) | 96 requests, 283 assertions, 0 failed (counts vary with webhook poll repeats) |
+| 12 | 439 passed | 142 passed, 1 skipped (live Kashier, no keys) | 98 requests, 288 assertions, 0 failed |
 
 ## Decisions made during the run
 
@@ -62,6 +63,7 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 - Kashier research is done. Report: scratchpad `kashier-research/report.md` (copied into `test/fixtures/kashier/` in Phase 6). Key facts: refund endpoint exists (`PUT /v3/payment/refund/{orderId}`, Kashier order id), webhooks have no session id (match on `merchantOrderId`), status call returns `{message, data}` with session statuses, test expiry 06/25 approves.
 - Phase 9: `OUTBOX_MAX_ATTEMPTS` default raised from 8 to 12 (about 5.5 hours of retries). Prisma now disconnects in `onApplicationShutdown` and `main.ts` enables shutdown hooks, so jobs finish before the database closes. Full list in SPEC section 14.
 - Phase 10: the Kashier refund endpoint was found in the docs, so refunds are built (not blocked). A refund with no answer from the gateway stays PENDING for an admin to settle (never FAILED, to avoid refunding twice). An earlier turn's two file writes were declined by mistake; Rafa confirmed and the run continued.
+- Phase 12: rate limiting is built in-house (no new dependency) with an in-memory store behind a port; `main.ts` duplicate `enableShutdownHooks` from Phase 9 removed (configureApp already had it) and the Phase 9 notes corrected.
 - Test database: the e2e setup no longer resets it. An attempt to pass Prisma's AI-agent consent variable was blocked by the permission system (correctly: an agent must not assert consent on its own). The setup now creates `payment_service_test` if missing and runs `prisma migrate deploy` (non-destructive); tests use unique data. Run the gate with plain `npm run gate`. Never set PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION.
 
 ## Blocked or skipped
@@ -70,10 +72,4 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-Phase 12: hardening.
-- Rate limiting per API key (and per IP for public and admin routes), with 429 `RATE_LIMITED` in the standard error shape, documented in Swagger, settings in config.
-- Swagger off in production by default (check it is already so, add a test if missing).
-- `docs/SECURITY_REVIEW.md`: spec section 8 point by point with file paths.
-- Full e2e suite green; README section "Integrate a new client app in 5 steps"; `docs/ADD_A_GATEWAY.md`.
-- Learning doc, SPEC, gate, commit `Phase 12: hardening`.
-- Then `docs/BUILD_REPORT.md`, `docs/TESTING.md`, final short reply.
+All 12 phases are done. Remaining: write `docs/BUILD_REPORT.md` and `docs/TESTING.md`, commit them, and hand over (Rafa's manual steps: paying with the Kashier test card, ngrok webhooks).

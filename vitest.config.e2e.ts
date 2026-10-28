@@ -51,6 +51,11 @@ export default defineConfig({
       IDEMPOTENCY_RETENTION_HOURS: '24',
       WEBHOOK_EVENT_RETENTION_DAYS: '90',
       OUTBOX_RETENTION_DAYS: '30',
+      // Tests send many requests from one IP; rate-limit.e2e-spec.ts checks the limits with small ones.
+      RATE_LIMIT_ENABLED: 'true',
+      RATE_LIMIT_PER_KEY_PER_MINUTE: '1000000',
+      RATE_LIMIT_PER_IP_PER_MINUTE: '1000000',
+      TRUST_PROXY_HOPS: '0',
       LOG_LEVEL: 'silent',
       LOG_FORMAT: 'json',
       BODY_LIMIT: '100kb',

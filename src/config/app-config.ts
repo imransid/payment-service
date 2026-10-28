@@ -124,6 +124,26 @@ export class AppConfig {
     };
   }
 
+  get rateLimit(): {
+    enabled: boolean;
+    perKeyPerMinute: number;
+    perIpPerMinute: number;
+  } {
+    return {
+      enabled: this.config.get('RATE_LIMIT_ENABLED', { infer: true }),
+      perKeyPerMinute: this.config.get('RATE_LIMIT_PER_KEY_PER_MINUTE', {
+        infer: true,
+      }),
+      perIpPerMinute: this.config.get('RATE_LIMIT_PER_IP_PER_MINUTE', {
+        infer: true,
+      }),
+    };
+  }
+
+  get trustProxyHops(): number {
+    return this.config.get('TRUST_PROXY_HOPS', { infer: true });
+  }
+
   get fakeProviderEnabled(): boolean {
     return this.config.get('FAKE_PROVIDER_ENABLED', { infer: true });
   }

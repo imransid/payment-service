@@ -15,8 +15,6 @@ async function bootstrap(): Promise<void> {
 
   configureApp(app, config);
   setupSwagger(app, config.swagger);
-  // On SIGTERM (docker stop, deploys): stop jobs, let them finish, then close the database.
-  app.enableShutdownHooks();
 
   await app.listen(config.port);
   app

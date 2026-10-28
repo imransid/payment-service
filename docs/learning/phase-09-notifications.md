@@ -136,7 +136,7 @@ What this phase added:
 ## Changes to existing files
 
 - **`prisma.service.ts`:** disconnects in `onApplicationShutdown` instead of `onModuleDestroy`. Nest runs all `onModuleDestroy` hooks of a module at the same time, so the database could close while a job was still writing. The shutdown hook comes later.
-- **`main.ts`:** adds `app.enableShutdownHooks()`. Without it, SIGTERM (for example `docker stop`) skips every shutdown hook.
+- **`main.ts`:** Phase 9 added `app.enableShutdownHooks()` here. Phase 12 found that `configureApp` already calls it, so the duplicate was removed (correction noted in phase-12-hardening.md). Shutdown hooks matter because without them SIGTERM (for example `docker stop`) skips every shutdown hook.
 - **`core.module.ts`:** now also imports `ScheduleModule.forRoot()` and provides `JobScheduler`. Encryption and `HttpClient` moved here from the gateways module, because client-apps and notifications need them too.
 - **`http-client.ts`:**
   - `body` sends a string exactly as given, because the signed bytes must be the sent bytes;

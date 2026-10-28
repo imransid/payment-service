@@ -1403,6 +1403,21 @@ const securityFolder = folder(
       `,
     }),
     request({
+      name: 'Responses carry rate limit headers',
+      operationId: 'getCurrentClientApp',
+      description: 'Every request is counted per API key (or per IP without a key). Over the limit: 429 TOO_MANY_REQUESTS with retry-after.',
+      path: '/v1/client-app',
+      auth: CLIENT_AUTH,
+      tests: `${expectStatus(200)}
+        pm.test('has x-ratelimit-limit and x-ratelimit-remaining', () => {
+          const limit = Number(pm.response.headers.get('x-ratelimit-limit'));
+          const remaining = Number(pm.response.headers.get('x-ratelimit-remaining'));
+          pm.expect(limit).to.be.above(0);
+          pm.expect(remaining).to.be.within(0, limit - 1);
+        });
+      `,
+    }),
+    request({
       name: 'Unsigned webhook to the test receiver (expects 401)',
       operationId: 'receiveTestWebhook',
       description: 'The test receiver checks signatures like a real client app should.',

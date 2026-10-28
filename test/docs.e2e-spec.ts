@@ -128,6 +128,14 @@ describe('OpenAPI document (/docs-json)', () => {
     }
   });
 
+  it('documents 429 on every endpoint (every request is rate limited)', () => {
+    for (const { route, operation } of listOperations(document)) {
+      expect(responseSchemaRef(operation, '429'), route).toBe(
+        '#/components/schemas/ErrorResponseDto',
+      );
+    }
+  });
+
   it('marks every non-public endpoint with a security scheme', () => {
     for (const { route, operation } of listOperations(document)) {
       if (PUBLIC_OPERATION_IDS.has(operation.operationId ?? '')) continue;

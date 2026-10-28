@@ -3979,6 +3979,65 @@
           "response": []
         },
         {
+          "name": "Responses carry rate limit headers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('has x-ratelimit-limit and x-ratelimit-remaining', () => {",
+                  "      const limit = Number(pm.response.headers.get('x-ratelimit-limit'));",
+                  "      const remaining = Number(pm.response.headers.get('x-ratelimit-remaining'));",
+                  "      pm.expect(limit).to.be.above(0);",
+                  "      pm.expect(remaining).to.be.within(0, limit - 1);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{apiKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/client-app",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "client-app"
+              ]
+            },
+            "description": "operationId: getCurrentClientApp\n\nEvery request is counted per API key (or per IP without a key). Over the limit: 429 TOO_MANY_REQUESTS with retry-after."
+          },
+          "response": []
+        },
+        {
           "name": "Unsigned webhook to the test receiver (expects 401)",
           "event": [
             {

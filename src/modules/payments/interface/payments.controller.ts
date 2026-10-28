@@ -99,7 +99,7 @@ export class PaymentsController {
     type: CreatePaymentResponseDto,
     description: 'Created, with a checkout to send the customer to.',
   })
-  @ApiStandardErrors(400, 401, 409, 422, 429, 502)
+  @ApiStandardErrors(400, 401, 409, 422, 502)
   async create(
     @CurrentClientApp() clientApp: AuthenticatedClientApp,
     @Body() body: CreatePaymentDto,

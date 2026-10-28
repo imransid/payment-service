@@ -58,19 +58,23 @@ const STANDARD_ERRORS = {
   },
 } as const;
 
-export type StandardErrorStatus = Exclude<keyof typeof STANDARD_ERRORS, 500>;
+export type StandardErrorStatus = Exclude<
+  keyof typeof STANDARD_ERRORS,
+  429 | 500
+>;
 
 const EXAMPLE_CORRELATION_ID = '3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a';
 
 /**
  * Documents error responses with the shared ErrorResponseDto in one line:
- * @ApiStandardErrors(400, 401, 404). 500 is always added, because any endpoint can fail.
+ * @ApiStandardErrors(400, 401, 404). 429 and 500 are always added: every request is rate
+ * limited (RateLimitGuard), and any endpoint can fail.
  */
 export function ApiStandardErrors(
   ...statuses: StandardErrorStatus[]
 ): MethodDecorator & ClassDecorator {
   return applyDecorators(
-    ...[...statuses, 500 as const].map((status) => {
+    ...[...statuses, 429 as const, 500 as const].map((status) => {
       const { description, code, message } = STANDARD_ERRORS[status];
       return ApiResponse({
         status,

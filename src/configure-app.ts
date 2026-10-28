@@ -25,11 +25,14 @@ export function configureApp(
   config: AppConfig,
 ): void {
   app.useLogger(app.get(Logger));
+  // Behind a load balancer, take the client IP from X-Forwarded-For (only that many hops are trusted).
+  if (config.trustProxyHops > 0) app.set('trust proxy', config.trustProxyHops);
   app.use(correlationIdMiddleware); // first, so every response, even an early error, carries the id
   app.use(helmet());
   app.useBodyParser('json', { limit: config.bodyLimit });
   app.use(bodyParserErrorsMiddleware); // must come right after the body parser
   app.enableVersioning({ type: VersioningType.URI }); // controllers with version '1' get /v1/...
+  // On SIGTERM (docker stop, deploys): stop jobs, let them finish, then close the database.
   app.enableShutdownHooks();
   // CORS is never enabled: this API is called server to server, not from browsers.
 }

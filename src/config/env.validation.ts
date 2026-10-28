@@ -206,6 +206,35 @@ export class EnvironmentVariables {
   @Max(3650)
   OUTBOX_RETENTION_DAYS: number = 30;
 
+  /** Rate limiting: answers 429 when a caller sends too many requests. */
+  @Transform(toBoolean)
+  @IsBoolean()
+  RATE_LIMIT_ENABLED: boolean = true;
+
+  /** Requests per minute for each API key (and for the admin key). */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  RATE_LIMIT_PER_KEY_PER_MINUTE: number = 300;
+
+  /** Requests per minute for each IP address, for requests without a key (webhooks, checkout return). */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  RATE_LIMIT_PER_IP_PER_MINUTE: number = 300;
+
+  /**
+   * How many proxies (load balancers) sit in front of the service. 0 = none: the IP of the TCP
+   * connection is the client. Set it to the real number, or every client looks like the proxy.
+   */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  TRUST_PROXY_HOPS: number = 0;
+
   /** The pretend gateway for local testing. Optional: on in local, off elsewhere, never allowed in production. */
   @Transform(toBoolean)
   @IsOptional()
