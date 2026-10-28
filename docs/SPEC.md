@@ -421,6 +421,11 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | Refund amount optional: without it, everything still refundable is refunded; a partial refund is any refund smaller than the payment amount | Simple for client apps; matches gateways that only allow full refunds. |
 | 2026-10-28 | Admin search `GET /v1/admin/payments` (client app, status, mode, order id, `hasPendingRefund`) and `GET /v1/admin/payments/:id` with gateway references | Admins need the gateway ids to look payments up in the gateway dashboard; client apps never see them. |
 | 2026-10-28 | Fake gateway credential switch `refunds`: `decline`, `pending`, `unavailable` | Every refund outcome can be tested without real money. |
+| 2026-10-28 | Reconciliation: every 120 s, PENDING attempts older than 10 min, each re-checked at most every 10 min, batch 50; claimed with `FOR UPDATE SKIP LOCKED`, stamping `lastCheckedAt` | Catches missed webhooks quickly without hammering the gateway; safe with several instances. All values in config. |
+| 2026-10-28 | Reconciliation applies gateway news through `PaymentStatusSync` (same rules as webhooks and the return page) | One place for amount checks, late success, double charge and review. |
+| 2026-10-28 | An attempt still PENDING at the gateway 5 minutes after its checkout expired becomes EXPIRED (`CHECKOUT_EXPIRED`); nothing is expired while the gateway cannot be asked | Grace covers a payment finished right at expiry; expiring blind could hide a real payment (a late success would still be applied). |
+| 2026-10-28 | Cleanup every 60 min: idempotency records after 24 h, raw gateway webhooks after 90 days, DELIVERED and SKIPPED outbound webhooks after 30 days; FAILED webhooks, payments, refunds and the audit log are never deleted | Keeps growing tables small; keeps what admins and audits need. A reused idempotency key after 24 h is a new request (same as Stripe). |
+| 2026-10-28 | Cleanup is its own module reading other modules' tables directly | Housekeeping across modules; keeping it in one place is clearer than spreading delete methods over every module. |
 
 ## 15. Open questions
 

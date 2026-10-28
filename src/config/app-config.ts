@@ -82,6 +82,48 @@ export class AppConfig {
     };
   }
 
+  get reconciliation(): {
+    intervalSeconds: number;
+    afterMinutes: number;
+    recheckMinutes: number;
+    batchSize: number;
+  } {
+    return {
+      intervalSeconds: this.config.get('RECONCILE_INTERVAL_SECONDS', {
+        infer: true,
+      }),
+      afterMinutes: this.config.get('RECONCILE_AFTER_MINUTES', { infer: true }),
+      recheckMinutes: this.config.get('RECONCILE_RECHECK_MINUTES', {
+        infer: true,
+      }),
+      batchSize: this.config.get('RECONCILE_BATCH_SIZE', { infer: true }),
+    };
+  }
+
+  get cleanup(): {
+    intervalMinutes: number;
+    idempotencyRetentionHours: number;
+    webhookEventRetentionDays: number;
+    outboxRetentionDays: number;
+  } {
+    return {
+      intervalMinutes: this.config.get('CLEANUP_INTERVAL_MINUTES', {
+        infer: true,
+      }),
+      idempotencyRetentionHours: this.config.get(
+        'IDEMPOTENCY_RETENTION_HOURS',
+        { infer: true },
+      ),
+      webhookEventRetentionDays: this.config.get(
+        'WEBHOOK_EVENT_RETENTION_DAYS',
+        { infer: true },
+      ),
+      outboxRetentionDays: this.config.get('OUTBOX_RETENTION_DAYS', {
+        infer: true,
+      }),
+    };
+  }
+
   get fakeProviderEnabled(): boolean {
     return this.config.get('FAKE_PROVIDER_ENABLED', { infer: true });
   }

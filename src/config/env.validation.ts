@@ -150,6 +150,62 @@ export class EnvironmentVariables {
   @Max(30000)
   WEBHOOK_TIMEOUT_MS: number = 10000;
 
+  /** How often the reconciliation job re-checks pending payments with the gateway, in seconds. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(10)
+  @Max(3600)
+  RECONCILE_INTERVAL_SECONDS: number = 120;
+
+  /** Attempts younger than this are left alone (the customer may still be paying), in minutes. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  RECONCILE_AFTER_MINUTES: number = 10;
+
+  /** The same attempt is asked about again at most this often, in minutes. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  RECONCILE_RECHECK_MINUTES: number = 10;
+
+  /** How many attempts one reconciliation run checks at most. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  RECONCILE_BATCH_SIZE: number = 50;
+
+  /** How often the cleanup job runs, in minutes. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  CLEANUP_INTERVAL_MINUTES: number = 60;
+
+  /** Idempotency records are kept this long: a retry with the same key within it gets the first answer. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(720)
+  IDEMPOTENCY_RETENTION_HOURS: number = 24;
+
+  /** Raw gateway webhooks (provider_webhook_events) are kept this long, in days. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  WEBHOOK_EVENT_RETENTION_DAYS: number = 90;
+
+  /** DELIVERED and SKIPPED outbound webhooks (and their delivery records) are kept this long, in days. FAILED ones are kept. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  OUTBOX_RETENTION_DAYS: number = 30;
+
   /** The pretend gateway for local testing. Optional: on in local, off elsewhere, never allowed in production. */
   @Transform(toBoolean)
   @IsOptional()

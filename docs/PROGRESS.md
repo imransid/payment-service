@@ -37,9 +37,9 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 7 | Create payment, idempotency, return URL | done | a9a91f1 |
 | 8 | Inbound webhooks | done | 174f117 |
 | 9 | Outbox and outbound webhooks | done | 143ee99 |
-| 10 | Refunds | done | see git log |
-| 11 | Reconciliation and cleanup jobs | in progress | |
-| 12 | Hardening | todo | |
+| 10 | Refunds | done | c491539 |
+| 11 | Reconciliation and cleanup jobs | done | see git log |
+| 12 | Hardening | in progress | |
 
 ## Gate results
 
@@ -48,6 +48,7 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 8 | 350 passed | 84 passed, 1 skipped (live Kashier, no keys) | 160 assertions, 0 failed |
 | 9 | 394 passed | 105 passed, 1 skipped (live Kashier, no keys) | 67 requests, 201 assertions, 0 failed |
 | 10 | 424 passed | 130 passed, 1 skipped (live Kashier, no keys) | 97 requests, 285 assertions, 0 failed |
+| 11 | 433 passed | 137 passed, 1 skipped (live Kashier, no keys) | 96 requests, 283 assertions, 0 failed (counts vary with webhook poll repeats) |
 
 ## Decisions made during the run
 
@@ -69,7 +70,10 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-Phase 11: reconciliation and cleanup jobs (`src/modules/reconciliation/`).
-- Reconciliation job (`runOnce`, scheduled with the shared `JobScheduler`): PENDING attempts older than `RECONCILE_AFTER_MINUTES` whose `lastCheckedAt` is older than the check interval, oldest first, batch limit; ask the gateway through `PaymentStatusSync.syncAttempt`, set `lastCheckedAt`; attempts past `expiresAt` that the gateway still calls pending (or that never reached a gateway) become EXPIRED. Gateway errors are logged and retried next run.
-- Cleanup job: delete idempotency records past their expiry and raw provider webhook events older than `WEBHOOK_EVENT_RETENTION_DAYS` (keep events still linked to payments? decide and log), delivered outbox rows older than retention.
-- Config in env.validation, .env.example and vitest.config.e2e.ts; fake clock unit tests; e2e with runOnce; learning doc; SPEC; gate; commit `Phase 11: reconciliation and cleanup jobs`.
+Phase 12: hardening.
+- Rate limiting per API key (and per IP for public and admin routes), with 429 `RATE_LIMITED` in the standard error shape, documented in Swagger, settings in config.
+- Swagger off in production by default (check it is already so, add a test if missing).
+- `docs/SECURITY_REVIEW.md`: spec section 8 point by point with file paths.
+- Full e2e suite green; README section "Integrate a new client app in 5 steps"; `docs/ADD_A_GATEWAY.md`.
+- Learning doc, SPEC, gate, commit `Phase 12: hardening`.
+- Then `docs/BUILD_REPORT.md`, `docs/TESTING.md`, final short reply.
