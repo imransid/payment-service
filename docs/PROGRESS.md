@@ -39,7 +39,7 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 9 | Outbox and outbound webhooks | done | 143ee99 |
 | 10 | Refunds | done | c491539 |
 | 11 | Reconciliation and cleanup jobs | done | b6a88c9 |
-| 12 | Hardening | done | see git log |
+| 12 | Hardening | done | 4e636c7 |
 
 ## Gate results
 
@@ -72,4 +72,4 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-All 12 phases are done. Remaining: write `docs/BUILD_REPORT.md` and `docs/TESTING.md`, commit them, and hand over (Rafa's manual steps: paying with the Kashier test card, ngrok webhooks).
+Run complete. `docs/BUILD_REPORT.md` (results, decisions, open questions) and `docs/TESTING.md` (manual guide) are written. Rafa's manual steps: pay a Kashier test checkout with the test card (confirm `06/25`), real webhooks through ngrok, a real Kashier test refund, and the optional live sandbox test. Start with `docs/TESTING.md`.
