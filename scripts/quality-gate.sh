@@ -19,7 +19,7 @@ npm run -s lint
 step "3. unit tests"
 npm test --silent
 
-step "4. e2e tests (resets the _test database)"
+step "4. e2e tests (on the _test database)"
 npm run -s test:e2e
 
 step "6. build and docs export"

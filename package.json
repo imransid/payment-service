@@ -31,7 +31,8 @@
     "test:postman:ci": "newman run postman/payment-service.postman_collection.json -e postman/local.postman_environment.json -r cli,junit --reporter-junit-export reports/postman-junit.xml",
     "docs:export": "npm run build && node dist/scripts/export-openapi.js",
     "postman:build": "node postman/build-collection.mjs",
-    "gate": "bash scripts/quality-gate.sh"
+    "gate": "bash scripts/quality-gate.sh",
+    "db:test:reset": "node scripts/reset-test-database.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -56,11 +57,13 @@
     "@nestjs/testing": "^12.0.1",
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^7.0.0",
     "@vitest/coverage-v8": "^4.1.2",
     "newman": "^6.2.3",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
+    "pg": "^8.23.1",
     "pino-pretty": "^13.2.0",
     "prettier": "^3.4.2",
     "prisma": "7.10.1",

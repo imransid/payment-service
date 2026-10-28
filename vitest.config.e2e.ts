@@ -15,8 +15,8 @@ export default defineConfig({
     root: './',
     include: ['test/**/*.e2e-spec.ts'],
     globalSetup: [
-      // Recreates the test database from the migrations, once per run.
-      'test/setup/reset-test-database.ts',
+      // Creates the test database if needed and applies pending migrations. Deletes nothing.
+      'test/setup/prepare-test-database.ts',
       // Runs the Swagger CLI plugin once (Vitest does not use the Nest compiler).
       'test/setup/generate-swagger-metadata.ts',
     ],

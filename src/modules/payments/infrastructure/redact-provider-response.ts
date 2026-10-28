@@ -1,0 +1,24 @@
+import { maskCardNumbers } from '../../../shared/infrastructure/logger/card-number-mask.js';
+
+// Gateway responses can echo secrets back (Kashier's create-session response includes "apiKey").
+// Before a response is stored, these fields are removed and card-like numbers are masked.
+const SECRET_FIELD =
+  /(secret|password|token|apikey|api_key|authorization|hash|signature|cvv|cardnumber)/i;
+const MAX_DEPTH = 8;
+
+export function redactProviderResponse(value: unknown, depth = 0): unknown {
+  if (value === null || typeof value !== 'object' || depth >= MAX_DEPTH) {
+    return maskCardNumbers(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactProviderResponse(item, depth + 1));
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      SECRET_FIELD.test(key)
+        ? '[REDACTED]'
+        : redactProviderResponse(item, depth + 1),
+    ]),
+  );
+}

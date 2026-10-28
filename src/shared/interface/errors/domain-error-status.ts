@@ -13,6 +13,10 @@ const STATUS_BY_CODE: Record<string, number> = {
   CLIENT_APP_HAS_PAYMENTS: HttpStatus.CONFLICT,
   RETURN_ORIGIN_ALREADY_ADDED: HttpStatus.CONFLICT,
   GATEWAY_CONNECTION_IN_USE: HttpStatus.CONFLICT,
+  DUPLICATE_EXTERNAL_ORDER_ID: HttpStatus.CONFLICT,
+  ATTEMPT_ALREADY_PENDING: HttpStatus.CONFLICT,
+  PAYMENT_NOT_REFUNDABLE: HttpStatus.CONFLICT,
+  PAYMENT_NOT_IN_REVIEW: HttpStatus.CONFLICT,
 };
 
 /** 404 for any *_NOT_FOUND code, the table above for known codes, 422 for every other broken rule. */

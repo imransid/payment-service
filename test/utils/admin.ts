@@ -41,3 +41,21 @@ export async function createTestClientApp(
     apiKeyId: body.apiKey.id,
   };
 }
+
+/** Adds a gateway connection through the admin API and returns its id. */
+export async function createTestConnection(
+  app: NestExpressApplication,
+  clientAppId: string,
+  body: Record<string, unknown> = {
+    provider: 'fake',
+    mode: 'test',
+    credentials: {},
+  },
+): Promise<string> {
+  const response = await request(app.getHttpServer())
+    .post(`/v1/admin/client-apps/${clientAppId}/gateway-connections`)
+    .set('x-admin-key', TEST_ADMIN_KEY)
+    .send(body)
+    .expect(201);
+  return (response.body as { id: string }).id;
+}

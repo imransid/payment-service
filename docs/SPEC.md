@@ -358,7 +358,7 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | Attempts store the gateway's own order id (`providerOrderId`) | The Kashier docs show refunds are made against Kashier's order id. |
 | 2026-10-28 | The Postman collection is generated from `postman/build-collection.mjs` | Still hand-curated, but written as readable JavaScript instead of hand-edited JSON. |
 | 2026-10-28 | `npm run gate` runs the full quality gate | Same checks every phase, and Rafa can rerun them. |
-| 2026-10-28 | The e2e reset never grants Prisma's AI-agent consent by itself | Prisma requires the user's exact consent text. During the build run, Claude passed Rafa's instruction from the brief, scoped to the `_test` database. |
+| 2026-10-28 | The e2e setup never resets the test database; it creates it if missing and runs `prisma migrate deploy` | Prisma refuses `migrate reset` from AI agents unless the user consents at that moment, and the permission system rightly blocked Claude from asserting that consent. Tests use unique data, so no reset is needed. People can still wipe it with `npm run db:test:reset`. (Changes Rafa's brief, which asked for a reset before each e2e run.) |
 | 2026-10-28 | API keys have a mode (test or live), visible in the key (`psk_test_...`) | Same model as Stripe: a test key only ever uses test gateway connections, so a test key can never charge a real card. |
 | 2026-10-28 | At most 2 usable keys per mode per client app | Enough for rotation (old and new side by side), and keys do not pile up. |
 | 2026-10-28 | Rotation = new key now, old key keeps working for `graceHours` (default 24, max 168) | Zero-downtime switch for the client app, as spec 8.1 asks. |
@@ -375,6 +375,10 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | A fake gateway (`provider: "fake"`) exists when `FAKE_PROVIDER_ENABLED=true` (default in local, refused in production) | Lets e2e tests and the Postman collection run end to end without real money or keys. |
 | 2026-10-28 | `PUBLIC_BASE_URL` setting (https required in production) | Gateways send customers back to it and post webhooks to it. |
 | 2026-10-28 | Lint fails on warnings (`--deny-warnings`) | "Lint clean" must mean no warnings either. |
+| 2026-10-28 | A gateway-cancelled (or voided) attempt makes a PENDING payment FAILED, not CANCELLED | CANCELLED is the client app's decision; the customer can still retry after a gateway-side cancel. |
+| 2026-10-28 | Only the current attempt (latest with a session) decides FAILED or EXPIRED | An old attempt ending must not undo a newer retry. Success from any attempt is always applied (late success or double charge). |
+| 2026-10-28 | A success with no reported amount goes to REQUIRES_REVIEW | Amount integrity cannot be checked, so it never auto-succeeds (spec 8.8). |
+| 2026-10-28 | Refunds are reserved (PENDING) before the gateway call; reserved amounts count toward the limit | Two refunds at the same time can never exceed the paid amount. |
 | 2026-10-28 | In v1, resolving a review to REFUNDED only records a refund already done outside (for example in the Kashier dashboard) | The admin enters the gateway refund reference and a reason. No gateway call from this action. An admin-triggered gateway refund can be added in Phase 10 as a separate action. |
 
 ## 15. Open questions

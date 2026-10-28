@@ -85,13 +85,14 @@ What this phase added: the database schema for every model in the spec, the firs
 - **Without it:** no way for a load balancer to know the database is down.
 - **Reusable:** yes.
 
-### `test/setup/test-database.ts` and `test/setup/reset-test-database.ts`
-- **What:** the e2e tests use `TEST_DATABASE_URL` (default `payment_service_test`), and the database is rebuilt from the migrations before every run.
+### `test/setup/test-database.ts` and `test/setup/prepare-test-database.ts`
+- **What:** the e2e tests use `TEST_DATABASE_URL` (default `payment_service_test`). Before every run, the test database is created if missing, and pending migrations are applied with `prisma migrate deploy`.
 - **Why this way:**
-  - The guard refuses any database whose name does not end in `_test`, so the dev database can never be reset by tests.
-  - The script never sets Prisma's AI consent variable itself (see point 8 above).
-- **Without it:** tests would share data with development, or worse, wipe it.
+  - It never deletes anything. Tests don't need a clean database, because each test creates its own client app and orders with unique ids.
+  - A guard refuses any database whose name does not end in `_test`.
+- **Without it:** tests would share data with development.
 - **Reusable:** yes.
+- **Change made in Phase 5:** this used to run `prisma migrate reset`. That needed Prisma's AI-agent consent, which an agent must not assert on its own. See `docs/learning/phase-05-payment-domain.md`.
 
 ### `scripts/quality-gate.sh` (`npm run gate`)
 - **What:** runs all the gate checks in order:
