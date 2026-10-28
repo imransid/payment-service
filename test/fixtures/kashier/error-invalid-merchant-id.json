@@ -1,0 +1,10 @@
+{
+    "error": {
+        "cause": "The request object is invalid"
+    },
+    "messages": {
+        "en": "This merchant is not found on kashier, example 'MID-XX-XX'",
+        "ar": "This merchant is not found on kashier, example 'MID-XX-XX'"
+    },
+    "status": "FAILURE"
+}

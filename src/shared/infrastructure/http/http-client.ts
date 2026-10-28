@@ -1,0 +1,110 @@
+export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
+
+export interface HttpRequest {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH';
+  url: string;
+  headers?: Record<string, string>;
+  /** Sent as JSON. */
+  json?: unknown;
+  /** Default 15 seconds. */
+  timeoutMs?: number;
+  /** Extra tries for GET on network errors and 5xx (default 2). Other methods are never retried. */
+  retries?: number;
+}
+
+export interface HttpResponse {
+  status: number;
+  /** Parsed JSON, or the raw text when the body is not JSON. */
+  body: unknown;
+}
+
+/** The request never got an HTTP answer (timeout or network error). */
+export class HttpTransportError extends Error {
+  constructor(
+    message: string,
+    readonly kind: 'timeout' | 'network',
+  ) {
+    super(message);
+    this.name = 'HttpTransportError';
+  }
+}
+
+/**
+ * One small wrapper around native fetch for every outgoing call (gateways, client webhooks).
+ * - Every call has a timeout, so a slow gateway cannot hang a request forever.
+ * - Only GET is retried: retrying a POST could, for example, create a second checkout session.
+ * - fetch and sleep are injected, so tests run instantly with a fake fetch.
+ */
+export class HttpClient {
+  constructor(
+    private readonly fetchFn: FetchFn = (url, init) => fetch(url, init),
+    private readonly sleep: (ms: number) => Promise<void> = (ms) =>
+      new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {}
+
+  async send(request: HttpRequest): Promise<HttpResponse> {
+    const tries = request.method === 'GET' ? 1 + (request.retries ?? 2) : 1;
+    for (let attempt = 1; ; attempt++) {
+      const isLastTry = attempt >= tries;
+      try {
+        const response = await this.fetchFn(request.url, {
+          method: request.method,
+          headers: {
+            accept: 'application/json',
+            ...(request.json !== undefined
+              ? { 'content-type': 'application/json' }
+              : {}),
+            ...request.headers,
+          },
+          body:
+            request.json !== undefined
+              ? JSON.stringify(request.json)
+              : undefined,
+          signal: AbortSignal.timeout(request.timeoutMs ?? 15_000),
+        });
+        const text = await response.text();
+        if (response.status >= 500 && !isLastTry) {
+          await this.sleep(backoff(attempt));
+          continue;
+        }
+        return { status: response.status, body: parseBody(text) };
+      } catch (error) {
+        if (!isLastTry) {
+          await this.sleep(backoff(attempt));
+          continue;
+        }
+        const timedOut =
+          error instanceof Error &&
+          (error.name === 'TimeoutError' || error.name === 'AbortError');
+        throw new HttpTransportError(
+          timedOut
+            ? `No answer from ${hostOf(request.url)} in time`
+            : `Could not reach ${hostOf(request.url)}`,
+          timedOut ? 'timeout' : 'network',
+        );
+      }
+    }
+  }
+}
+
+function backoff(attempt: number): number {
+  return 200 * 2 ** (attempt - 1);
+}
+
+function parseBody(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}
+
+// Error messages name the host only, never the full URL (it can carry ids or tokens).
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'the remote server';
+  }
+}

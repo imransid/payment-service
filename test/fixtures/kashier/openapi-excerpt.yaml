@@ -1,0 +1,2120 @@
+# Verbatim excerpt of https://developers.kashier.io/openapi.yaml (downloaded to raw/openapi.yaml).
+# Only line ranges were selected; no line inside a range was edited.
+openapi: 3.1.0
+info:
+  title: Kashier API
+  version: v3
+  license:
+    name: Proprietary - © Kashier. All rights reserved.
+    identifier: LicenseRef-Kashier-Proprietary
+  description: |
+    REST API for Kashier, the Egyptian payment gateway.
+
+    Kashier exposes two environments:
+
+    - **Test** - endpoints on `test-api.kashier.io` / `test-fep.kashier.io`. No real money moves;
+      use it while you are still in the development phase.
+    - **Live** - endpoints on `api.kashier.io` / `fep.kashier.io`, for production traffic.
+
+    The `Authorization` header carries your merchant **secret key** (raw value, not a Bearer token),
+    and the `api-key` header carries the API key from the merchant dashboard (Integrations section).
+    Both keys differ between the test and live environments, so make sure to use the correct one for each.
+
+    Some operations (refund, void, capture, pay with token, tokens, payout transfer creation) are served
+    from the `fep.kashier.io` / `test-fep.kashier.io` hosts; those paths declare their own `servers` blocks.
+
+    This specification lists only the TEST servers so the docs playground can never touch production.
+    When you go live, swap the base URL to the live host (drop the `test-` prefix): `https://api.kashier.io`
+    (or `https://fep.kashier.io` for fep-served operations) and switch to your live keys.
+servers:
+  - url: https://test-api.kashier.io
+    description: Test - no real money moves
+security:
+  - secretKey: []
+paths:
+  /v3/payment/sessions:
+    post:
+      operationId: createPaymentSession
+      tags:
+        - Payment sessions
+      summary: Create payment session
+      description: Creates a payment session. The response contains a sessionUrl that is used to redirect the customer to the payment page - you can use it as the src attribute in a link or iframe.
+      security:
+        - secretKey: []
+          apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentSessionRequest"
+            examples:
+              createSession:
+                summary: Create a one-time card/wallet session
+                value:
+                  expireAt: 2030-01-01 00:00:00+00:00
+                  maxFailureAttempts: 3
+                  paymentType: credit
+                  amount: "100.00"
+                  currency: EGP
+                  order: 8f64saf6sa4
+                  merchantRedirect: https://your-website.com/redirect
+                  display: en
+                  type: one-time
+                  allowedMethods: card,wallet
+                  redirectMethod: null
+                  iframeBackgroundColor: "#FFFFFF"
+                  metaData:
+                    customKey: customValue
+                    displayNotes:
+                      key: value
+                  merchantId: YOUR_MID
+                  failureRedirect: false
+                  brandColor: "#FF5733"
+                  defaultMethod: card
+                  description: Payment for order ORD123456
+                  manualCapture: false
+                  customer:
+                    email: john@example.com
+                    reference: "894321"
+                  saveCard: optional
+                  retrieveSavedCard: true
+                  interactionSource: ECOMMERCE
+                  enable3DS: true
+                  serverWebhook: https://your_webhook_url
+                  notes: Special handling required
+      responses:
+        "200":
+          description: Payment session created. `sessionUrl` redirects the customer to the payment page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentSession"
+              examples:
+                created:
+                  value:
+                    status: CREATED
+                    failureAttempts: 0
+                    capturedAmount: 0
+                    refundedAmount: 0
+                    _id: 67adc07584f10c00121f6739
+                    merchantId: MID-XXXX-XXXX
+                    expireAt: 2025-01-28 17:27:32.359000+00:00
+                    maxFailureAttempts: 3
+                    paymentParams:
+                      display: en
+                      paymentType: credit
+                      amount: "100.00"
+                      currency: EGP
+                      order: as8f64a5
+                      merchantRedirect: https://your-website.com/redirect
+                      type: one-time
+                      allowedMethods: card,wallet
+                      redirectMethod: null
+                      iframeBackgroundColor: "#FFFFFF"
+                      metaData:
+                        customKey: customValue
+                        displayNotes:
+                          key: value
+                      failureRedirect: false
+                      brandColor: "#FF5733"
+                      defaultMethod: card
+                      description: Payment for order ORD123456
+                      manualCapture: false
+                      customer:
+                        email: john@example.com
+                        reference: "894321"
+                      saveCard: optional
+                      retrieveSavedCard: true
+                      interactionSource: ECOMMERCE
+                      enable3DS: true
+                      serverWebhook: https://your_webhook_url
+                      notes: Special handling required
+                      hash: 3a657fb8e653c024a4abdd31b084082c8bbd4d9438f98451ca42a4abeb49766d
+                      storeName: Demo
+                      store: Demo
+                    apiKey: "{{merchant_api_key}}"
+                    history:
+                      - status: CREATED
+                        date: 2025-02-13 09:50:45.360000+00:00
+                    webhookNotifications: []
+                    createdAt: 2025-02-13 09:50:45.363000+00:00
+                    updatedAt: 2025-02-13 09:50:45.363000+00:00
+                    __v: 0
+                    sessionUrl: https://payments.kashier.io/session/67adc07584f10c00121f6739?mode=test
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    get:
+      operationId: listPaymentSessions
+      tags:
+        - Payment sessions
+      summary: List payment sessions
+      description: |
+        Lists the payment sessions on your merchant account - the sessions you created, in
+        whatever state they reached. Use it to sweep up sessions your own records lost track
+        of; to poll one particular session, use Get payment session by id instead, which is
+        cheaper and needs no credential.
+
+        Requires the transaction-view permission on your user's role.
+
+        > Kashier has not published the query parameters or the exact pagination envelope for
+        > this endpoint, so neither is described here. Send the call and read what comes back;
+        > the "Try it" panel below will show you the real shape for your account.
+      security:
+        - secretKey: []
+      responses:
+        "200":
+          description: The merchant's payment sessions. Each entry is a session document of the same kind Create payment session returns.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                description: A paginated collection of session documents.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v3/payment/sessions/{sessionId}:
+    get:
+      operationId: getPaymentSessionById
+      tags:
+        - Payment sessions
+      summary: Get payment session by id
+      description: |
+        Returns the session document for one session - its current `status`, the payment
+        parameters it was created with, and its `history` of state changes.
+
+        **This endpoint takes no credential.** It is the read the hosted checkout page itself
+        performs, which is why it is unauthenticated, and why it is also the cheapest way for
+        your backend to poll a session while the customer is paying. It exposes nothing beyond
+        what the customer already sees on the payment page - but treat the `sessionId` itself
+        as the capability it is, and do not publish one anywhere you would not publish the
+        payment link.
+
+        Poll this until `status` reaches a final state (`PAID`, `AUTHORIZED`, `FAILED`,
+        `EXPIRED`, `ABANDONED`, `REJECTED`, `VOIDED`, `REVERSED`, `REFUNDED`), or - better -
+        let the webhook tell you and use this to confirm.
+      security: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: The session's `_id`, returned as `_id` by Create payment session and embedded in the `sessionUrl`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The payment session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: No session with that id exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+              examples:
+                notFound:
+                  value:
+                    error:
+                      cause: resource not found
+                    messages:
+                      en: Payment session not found
+                      ar: Payment session not found
+                    status: FAILURE
+        "500":
+          $ref: "#/components/responses/ServerError"
+    patch:
+      operationId: abandonPaymentSession
+      tags:
+        - Payment sessions
+      summary: Abandon a payment session
+      description: |
+        Marks a session as `ABANDONED` - the customer closed the checkout, or you decided the
+        session is no longer wanted. Abandoning is the clean way to end a session you will not
+        use, rather than leaving it to expire on its own at `expireAt`.
+
+        Like the read above, this call takes **no credential** - the hosted checkout page calls
+        it directly when the customer walks away. It needs no request body.
+
+        Abandoning does not move money and cannot undo a payment: a session that has already
+        reached a final state stays where it is. To reverse money that has already moved, use
+        the refund, void or capture-release operations instead.
+      security: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: The session's `_id`.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: No fields are required. Send an empty object.
+            examples:
+              abandon:
+                value: {}
+      responses:
+        "200":
+          description: The session was abandoned. The body is the updated session document, with `status` now `ABANDONED`.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                description: The updated session document. Kashier has not published the exact projection returned here, so read `status` and treat the rest as informational.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v3/payment/sessions/{sessionId}/payment:
+    get:
+      operationId: getPaymentSession
+      tags:
+        - Payment sessions
+      summary: Get payment session
+      description: Retrieves the current state (and history) of a payment session.
+      security:
+        - secretKey: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: The payment session identifier returned when the session was created.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The payment session details, including its status, amounts, customer info, and a history of status changes and actions taken on the session.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/PaymentSessionDetails"
+              examples:
+                pending:
+                  value:
+                    message: success
+                    data:
+                      sessionId: 67ada35e9d5266001295b153
+                      status: PENDING
+                      createdAt: 2025-02-13 07:46:38.018000+00:00
+                      updatedAt: 2025-02-13 09:57:23.780000+00:00
+                      merchantId: MID-XXXX-XXXX
+                      merchantOrderId: testOrder123
+                      amount: "100.00"
+                      currency: EGP
+                      method: card
+                      orderId: NA
+                      paymentChannel: ONLINE
+                      rfsDate: NA
+                      lastTransactionType: NA
+                      issuerAuthorizationCode: NA
+                      metaData:
+                        customKey: customValue
+                        displayNotes:
+                          key: value
+                      customer:
+                        email: john@example.com
+                        reference: "894321"
+                      history:
+                        - status: OPENED
+                          date: 2025-02-13 09:57:23.783000+00:00
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v2/aggregator/transactions/{transactionId}:
+    get:
+      operationId: getTransactionDetails
+      tags:
+        - Transactions
+      summary: Get transaction details
+      description: Retrieves detailed information about a single transaction using its unique reference ID.
+      security:
+        - secretKey: []
+      parameters:
+        - name: transactionId
+          in: path
+          required: true
+          description: The transaction reference ID (e.g., `TX-243585751279`).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The payment transaction details.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  body:
+                    type: object
+                    additionalProperties: true
+                  message:
+                    type: string
+              examples:
+                transaction:
+                  summary: Approved card payment (abridged from the docs example)
+                  value:
+                    body:
+                      transactionId: TX-243585751279
+                      method: card
+                      provider: mpgs
+                      pcc:
+                        financial_institution: qnb
+                      currency: EGP
+                      paymentChannel: online | e-commerce
+                      status: SUCCESS
+                      paymentStatus: SUCCESS
+                      date: 2025-08-03 09:25:24.335000+00:00
+                      trxType: payment
+                      merchantOrderId: 71754213106
+                      metaData:
+                        kashier payment UI version: V3
+                        referral url: http://localhost/
+                        termsAndConditions:
+                          ip: 203.0.113.58
+                        merchantWebhook: https://your-call-back-url.com/webhook
+                      paymentOrigin: new_woo_demo
+                      transactionResponseCode: "00"
+                      transactionResponseMessage:
+                        en: Approved
+                        ar: تمت الموافقة
+                      isReversed: false
+                      isVoided: false
+                      order:
+                        orderReference: TEST-ORD-193402001
+                        feeTrxAmount: "0.00"
+                        feeVatAmount: "0.00"
+                        accountType: PF
+                        orderId: 00916dc7-7a3a-4875-af44-118bc678378b
+                      sourceOfFunds:
+                        maskedCard: 512345******2346
+                        cardBrand: Mastercard
+                        cardHolderName: John Doe
+                        cardDataToken: 3cd66a8b-b5e2-44c2-a753-d3ad069ff2dd
+                        expiryYear: "26"
+                        expiryMonth: "05"
+                        storedOnFile: NOT_STORED
+                        save: false
+                        agreement: null
+                      transactions:
+                        - status: SUCCESS
+                          currency: EGP
+                          operation: pay
+                          transactionId: TX-243585751279
+                          date: 2025-08-03 09:25:24.335000+00:00
+                    message: The payment transaction has been retreived successfully
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v3/payment/orders:
+    get:
+      operationId: searchOrders
+      tags:
+        - Transactions
+      summary: Look up an order and its transactions
+      description: |
+        The endpoint to call after a payment when you need to know what actually happened.
+        It returns the whole **order** - every transaction attempted against it, each one's
+        response code, and Kashier's own reconciliation verdict - so you can settle the
+        question "was this paid?" from Kashier's records rather than from a webhook you may
+        have missed.
+
+        **Read the order status, not the HTTP status.** A declined payment is still an
+        HTTP 200 here, and inside `transactions[]` a declined attempt is still a stored
+        transaction. Branch on the order-level `status` (`CAPTURED` is the paid state) and,
+        per transaction, on `status` together with `transactionResponseCode`.
+
+        **`search` is required**, and it is a partial, case-insensitive match on your own
+        `merchantOrderId` - not on Kashier's order id. Calling without it returns a 400.
+        (Kashier's older published docs name this parameter `merchantOrderId`; the parameter
+        the API actually accepts is `search`.)
+
+        A merchant's calls are always scoped to their own MID, which is taken from the
+        credential - you cannot read another merchant's orders by passing a different
+        `merchantId`.
+      security:
+        - secretKey: []
+      parameters:
+        - name: search
+          in: query
+          required: true
+          description: Partial, case-insensitive match on your `merchantOrderId`. Must be a non-empty string of 1-100 characters; the call is rejected with a 400 without it.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          example: ORDER-12345
+        - name: status
+          in: query
+          required: false
+          description: Filter by the order-level status. The value is upper-cased before matching, so `captured` and `CAPTURED` are equivalent. This is the `OrderStatus` vocabulary - not the `Approved`/`Rejected` labels used by the transactions list.
+          schema:
+            $ref: "#/components/schemas/OrderStatus"
+        - name: startDate
+          in: query
+          required: false
+          description: Only return orders dated on or after this date. Must not be later than `endDate`, or the call is rejected with a 400.
+          schema:
+            type: string
+          example: 2026-06-01
+        - name: endDate
+          in: query
+          required: false
+          description: Only return orders dated on or before this date.
+          schema:
+            type: string
+          example: 2026-06-18
+        - name: page
+          in: query
+          required: false
+          description: Page number. Defaults to 1.
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Page size. Defaults to 20. Orders come back newest first.
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: The matching orders, newest first. An empty `data` array means no order matched the search - it does not mean the payment failed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: SUCCESS
+                  message:
+                    type: string
+                    example: Orders retrieved successfully
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ReconciledOrder"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+              examples:
+                captured:
+                  summary: A card order that was paid
+                  value:
+                    status: SUCCESS
+                    message: Orders retrieved successfully
+                    data:
+                      - merchantOrderId: ORDER-12345
+                        orderId: 00916dc7-7a3a-4875-af44-118bc678378b
+                        status: CAPTURED
+                        interChangeRate: ON_US
+                        transactions:
+                          - operation: 3dsecure_verify
+                            status: SUCCESS
+                            transactionResponseCode: AUTHENTICATION_IN_PROGRESS
+                            transactionResponseMessage:
+                              en: Authentication in progress
+                              ar: المصادقة قيد التقدم
+                            reconcilation: "NA"
+                            merchantWebhookReconciliation: "NA"
+                          - operation: pay
+                            status: SUCCESS
+                            transactionResponseCode: APPROVED
+                            transactionResponseMessage:
+                              en: Approved
+                              ar: تمت الموافقة
+                            reconcilation: OK
+                            merchantWebhookReconciliation: OK
+                            isSettled: true
+                    pagination:
+                      total: 1
+                      page: 1
+                      limit: 20
+                      pages: 1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v3/orders/{orderId}:
+    servers:
+      - url: https://test-fep.kashier.io
+        description: Test - no real money moves
+    put:
+      operationId: updateOrder
+      tags:
+        - Order operations
+      summary: Refund, void, or capture an order
+      description: |
+        Performs an operation against an existing order, selected by the apiOperation field
+        in the body:
+
+        - **REFUND** - repay your customer in part or fully. For partial refunds pass an
+          amount in transaction. The refund amount must not exceed the amount of the
+          original transaction. Refunds use your available Kashier balance (pending balance
+          excluded). Refund statuses: SUCCESS (processed by the processor), FAILURE
+          (cannot be processed; your account is credited with the refund amount), PENDING
+          (initiated, waiting for the processor).
+        - **VOID** - cancel the order's transaction amount fully or partially. You can
+          cancel a pay, refund, authorize, or capture transaction; pass the
+          targetTransactionId returned in a previous response.
+        - **CAPTURE** - capture a previously authorized amount fully or partially. You
+          should capture the amount before 7 or 30 days depending on your configuration.
+          The Authorization Capture feature must be enabled by contacting your account
+          manager or customer success. Releasing an authorized amount back to the customer
+          is done with the VOID operation.
+
+        **Authentication.** Send your **secret key** in the `Authorization` header, as you
+        do for the Dashboard API. This route is not the same as the pay call: creating an
+        order (`POST /v3/orders`) is gated by a `Kashier-Hash` header and takes no secret
+        key, while refund, void and capture are authenticated by your secret key, and refund
+        and void additionally require the refund permission on the key's role. Do not send a
+        `Kashier-Hash` on this route.
+      security:
+        - secretKey: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          description: Kashier Order Id
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/RefundRequest"
+                - $ref: "#/components/schemas/VoidRequest"
+                - $ref: "#/components/schemas/CaptureRequest"
+            examples:
+              refund:
+                summary: Refund (partial or full)
+                value:
+                  apiOperation: REFUND
+                  reason: any reason
+                  transaction:
+                    amount: 3
+              void:
+                summary: Void a transaction
+                value:
+                  apiOperation: VOID
+                  transaction:
+                    amount: 3
+                    targetTransactionId: TX-1902526801
+              capture:
+                summary: Capture an authorized amount
+                value:
+                  apiOperation: CAPTURE
+                  transaction:
+                    amount: 3
+      responses:
+        "200":
+          description: Operation result. `response.status` reflects the resulting order state (e.g. `PARTIALLY_REFUNDED` order status for refunds, `CANCELLED` for voids, `CAPTURED` for captures) and the top-level `status` is `SUCCESS` when the request was processed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderOperationResult"
+              examples:
+                refund:
+                  summary: Successful (partial) refund
+                  value:
+                    response:
+                      status: SUCCESS
+                      gatewayCode: APPROVED
+                      gatewayMessage: Payment accepted
+                      transactionResponseCode: "00"
+                      transactionResponseMessage:
+                        en: Approved
+                        ar: تمت الموافقة
+                      transactionId: TX-69827599
+                      transactionDate: 2022-04-13 10:44:46.724000+00:00
+                      settlementDate: 2022-04-13
+                      amount: 10
+                      currency: EGP
+                      operation: refund
+                      merchantIdentifier: TESTQNBINHOUSE03
+                      payload:
+                        authorizationResponse:
+                          cardSecurityCodeError: M
+                          commercialCard: "888"
+                          commercialCardIndicator: "3"
+                          financialNetworkCode: "777"
+                          posData: "1025100006600"
+                          posEntryMode: "812"
+                          processingCode: "203000"
+                          responseCode: "00"
+                          stan: "199804"
+                          transactionIdentifier: "123456789"
+                        gatewayEntryPoint: WEB_SERVICES_API
+                        merchant: ""
+                        order:
+                          amount: 14
+                          chargeback:
+                            amount: 0
+                            currency: EGP
+                          creationTime: 2022-04-13 10:39:31.655000+00:00
+                          currency: EGP
+                          id: 93c799ea-ae6c-485c-bf36-a385acbb8c13
+                          lastUpdatedTime: 2022-04-13 10:44:46.764000+00:00
+                          merchantAmount: 14
+                          merchantCategoryCode: "8211"
+                          merchantCurrency: EGP
+                          reference: 6228c89970bbfb001898c9fc
+                          status: PARTIALLY_REFUNDED
+                          totalAuthorizedAmount: 14
+                          totalCapturedAmount: 14
+                          totalDisbursedAmount: 0
+                          totalRefundedAmount: 10
+                        response:
+                          acquirerCode: "00"
+                          cardSecurityCode:
+                            acquirerCode: M
+                            gatewayCode: MATCH
+                          gatewayCode: APPROVED
+                        result: SUCCESS
+                        sourceOfFunds:
+                          provided:
+                            card:
+                              brand: ""
+                              expiry:
+                                month: "6"
+                                year: "22"
+                              fundingMethod: CREDIT
+                              number: 512345******2346
+                              scheme: MASTERCARD
+                              storedOnFile: NOT_STORED
+                          type: CARD
+                        timeOfLastUpdate: 2022-04-13 10:44:46.764000+00:00
+                        timeOfRecord: 2022-04-13 10:44:46.724000+00:00
+                        transaction:
+                          acquirer:
+                            batch: 20220413
+                            date: "0413"
+                            id: QNBAAIH_S2I
+                            merchantId: 79447918
+                            settlementDate: 2022-04-13
+                            timeZone: "+0200"
+                            transactionId: "123456789"
+                          amount: 10
+                          currency: EGP
+                          id: TX-69827599
+                          receipt: "210310200874"
+                          source: INTERNET
+                          stan: "200874"
+                          terminal: "80000145"
+                          type: REFUND
+                        version: "62"
+                      cardOrderId: 93c799ea-ae6c-485c-bf36-a385acbb8c13
+                      creationDate: 2022-04-13 10:44:46.724000+00:00
+                      orderReference: TEST-ORD-37089
+                    messages:
+                      en: Congratulations! Your refund was successful
+                      ar: تهانينا! تمت معاملة استرداد الأموال بنجاح
+                    status: SUCCESS
+                void:
+                  summary: Successful void
+                  value:
+                    response:
+                      apiOperation: VOID
+                      operation: void
+                      currency: EGP
+                      result: SUCCESS
+                      status: CANCELLED
+                      amount: 1
+                      certainty: ESTIMATED
+                      chargeback:
+                        amount: 0
+                        currency: EGP
+                      creationTime: 2023-09-14 13:58:45.411000+00:00
+                      id: c4e94e5d-456e-477b-9adf-e13500b03cde
+                      lastUpdatedTime: 2023-09-14 13:59:42.373000+00:00
+                      merchantAmount: 1
+                      merchantCategoryCode: "8211"
+                      merchantCurrency: EGP
+                      reference: "1694699921"
+                      totalAuthorizedAmount: 0
+                      totalCapturedAmount: 0
+                      totalDisbursedAmount: 0
+                      totalRefundedAmount: 0
+                      authentication: {}
+                      paymentMethod:
+                        type: card
+                        card:
+                          maskedCard: 512345******0008
+                          cardBrand: Mastercard
+                          agreement: null
+                          cardHolderName: John Doe
+                          expiryMonth: "25"
+                          expiryYear: "06"
+                          save: null
+                          number: 512345******0008
+                          nameOnCard: John Doe
+                          expiry:
+                            month: "25"
+                            year: "06"
+                          installments: {}
+                      metaData:
+                        amount: 1
+                        currency: EGP
+                        redirectMethod: post
+                        id: 1694699921
+                        auth: true
+                        ip: 203.0.113.178
+                        merchantWebhook: https://your-call-back-url.com/webhook
+                      merchantId: MID-2-670
+                      order:
+                        amount: 1
+                        currency: EGP
+                        callbackURL: https://your-call-back-url.com
+                        systemOrderId: c4e94e5d-456e-477b-9adf-e13500b03cde
+                      merchantRedirectUrl: https://your-call-back-url.com?
+                      apiKeyId: 6243195989b6bfa3e0286e0e
+                      method: card
+                      creationDate: 2023-09-14 16:58:44.826000+00:00
+                      orderId: c4e94e5d-456e-477b-9adf-e13500b03cde
+                      merchantOrderId: "1694699921"
+                      orderReference: TEST-ORD-193343485
+                      paymentType: ext-internal-hidden-test
+                      providerType: mpgs
+                      fees:
+                        transaction: 0
+                        processing: 0
+                      bank: qnb
+                      interactionSource: ECOMMERCE
+                      device: {}
+                      transactionId: TX-2670193217984
+                      transactionResponseCode: "00"
+                      transactionResponseMessage:
+                        en: Approved
+                        ar: تمت الموافقة
+                    status: SUCCESS
+                    provider:
+                      type: mpgs
+                      version: "68"
+                capture:
+                  summary: Successful capture
+                  value:
+                    response:
+                      apiOperation: CAPTURE
+                      operation: capture
+                      currency: EGP
+                      result: SUCCESS
+                      status: CAPTURED
+                      amount: 1
+                      certainty: ESTIMATED
+                      chargeback: {}
+                      creationTime: 2023-09-14 11:04:15.460000+00:00
+                      id: a08d74e4-aab4-471f-bb73-1e02991b513b
+                      lastUpdatedTime: 2023-09-14 11:16:51.876000+00:00
+                      merchantAmount: 1
+                      merchantCategoryCode: "8211"
+                      merchantCurrency: EGP
+                      reference: "1694689438"
+                      totalAuthorizedAmount: 1
+                      totalCapturedAmount: 1
+                      totalDisbursedAmount: 0
+                      totalRefundedAmount: 0
+                      authentication: {}
+                      paymentMethod:
+                        type: card
+                        card:
+                          maskedCard: 512345******0008
+                          cardBrand: Mastercard
+                          agreement: null
+                          cardHolderName: John Doe
+                          expiryMonth: "25"
+                          expiryYear: "06"
+                          save: null
+                          number: 512345******0008
+                          nameOnCard: John Doe
+                          expiry:
+                            month: "25"
+                            year: "06"
+                          installments: {}
+                      metaData: {}
+                      merchantId: MID-2-670
+                      order:
+                        amount: 1
+                        currency: EGP
+                        callbackURL: https://your-call-back-url.com
+                        systemOrderId: a08d74e4-aab4-471f-bb73-1e02991b513b
+                      merchantRedirectUrl: https://your-call-back-url.com?paymentStatus=SUCCESS&,cardDataToken=c2ed8287-ae57-484a-a155-8f62f63c126f&maskedCard=512345******0008
+                      apiKeyId: 6243195989b6bfa3e0286e0e
+                      provider: mpgs
+                      method: card
+                      creationDate: 2023-09-14 14:04:14.832000+00:00
+                      orderId: a08d74e4-aab4-471f-bb73-1e02991b513b
+                      merchantOrderId: "1694689438"
+                      orderReference: TEST-ORD-193343469
+                      paymentType: ext-internal-hidden-test
+                      providerType: mpgs
+                      fees:
+                        transaction: 0
+                        processing: 0
+                      bank: qnb
+                      interactionSource: ECOMMERCE
+                      transactionId: TX-2670193217974
+                      transactionResponseCode: "00"
+                      transactionResponseMessage:
+                        en: Approved
+                        ar: تمت الموافقة
+                    transactionId: TX-2670193217974
+                    messages:
+                      en: Approved
+                      ar: تمت الموافقة
+                    status: SUCCESS
+                    provider:
+                      type: mpgs
+                      version: "68"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v3/payment/refund/{orderId}:
+    put:
+      operationId: refundOrder
+      tags:
+        - Order operations
+      summary: Refund an order
+      description: |
+        Repays your customer, in part or in full, from your available Kashier balance.
+
+        **This is the same operation as `PUT /v3/orders/{orderId}` with
+        `apiOperation: REFUND`, one hop closer.** The checkout host (`test-fep.kashier.io`)
+        applies no authentication of its own - it reads `apiOperation`, rewrites the path to
+        this one, and forwards your request here unchanged, credential and all. So both routes
+        end at the same enforcement point and behave identically; pick whichever fits your
+        integration. If you already talk to the checkout host for payments, keep using
+        `PUT /v3/orders/{orderId}` and let it route. If your refunds are issued from a
+        back-office service that only knows the dashboard host, call this directly and skip
+        the hop.
+
+        Send your **secret key** in the `Authorization` header. The key's role must carry the
+        refund permission - a role that can read transactions but not refund them fails here
+        with a 401, not a 403.
+
+        Refund outcomes: `SUCCESS` (the processor took it), `PENDING` (initiated, waiting on
+        the processor), `FAILURE` (it could not be processed, and your account is credited
+        back the refund amount). A refund cannot exceed the original transaction amount, and
+        it draws on your available balance - pending balance does not count.
+      security:
+        - secretKey: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          description: Kashier's order id.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: The same body the checkout host forwards for a refund.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefundRequest"
+            examples:
+              partialRefund:
+                summary: Refund part of the order
+                value:
+                  apiOperation: REFUND
+                  reason: Customer returned one item
+                  transaction:
+                    amount: 3
+      responses:
+        "200":
+          description: The refund result. Read `response.status` for the resulting order state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderOperationResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v3/payment/void/{orderId}:
+    put:
+      operationId: voidOrder
+      tags:
+        - Order operations
+      summary: Void an order
+      description: |
+        Cancels a transaction on the order before it settles - the clean undo while the money
+        has not actually moved yet. Use it to cancel a pay, an authorization, a capture or a
+        refund; pass the `targetTransactionId` you got back from the transaction you are
+        cancelling. Once the transaction has settled, void no longer applies and you need a
+        refund instead.
+
+        **The same operation as `PUT /v3/orders/{orderId}` with `apiOperation: VOID`.** The
+        checkout host forwards to this exact route without applying any authentication of its
+        own, so the two are interchangeable.
+
+        Send your **secret key** in the `Authorization` header. Like refund, this requires the
+        refund permission on the key's role.
+      security:
+        - secretKey: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          description: Kashier's order id.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: The same body the checkout host forwards for a void.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoidRequest"
+            examples:
+              void:
+                value:
+                  apiOperation: VOID
+                  transaction:
+                    amount: 3
+                    targetTransactionId: TX-1902526801
+      responses:
+        "200":
+          description: The void result. A successful void leaves the order at `CANCELLED`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderOperationResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v2/webhooks:
+    get:
+      operationId: listWebhooks
+      tags:
+        - Webhooks
+      summary: List your webhooks
+      description: Returns every webhook configured for your merchant, across both modes.
+      security:
+        - secretKey: []
+      responses:
+        "200":
+          description: The merchant's configured webhooks.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Webhook"
+              examples:
+                webhooks:
+                  value:
+                    - _id: 66a1f2c3e4b0a1234567890a
+                      merchantId: MID-10293
+                      name: Orders production endpoint
+                      url: https://shop.example.com/kashier/webhook
+                      headers:
+                        X-Shop-Token: whsec_live_abc123
+                        X-Env: production
+                      events:
+                        - pay
+                        - refund
+                        - void
+                        - TRANSFERRED
+                      mode: live
+                      isActive: true
+                      createdAt: 2026-06-22T12:00:00.000Z
+                      updatedAt: 2026-06-22T12:00:00.000Z
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      operationId: createWebhook
+      tags:
+        - Webhooks
+      summary: Create a webhook
+      description: Creates a new webhook for your merchant. The webhook's `url` must be `https`. There is a cap on how many webhooks you can hold in each mode; once you reach it, creating another webhook in that mode is rejected until you delete one.
+      security:
+        - secretKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - url
+                - events
+                - mode
+              properties:
+                name:
+                  type: string
+                  description: Your label for the webhook.
+                url:
+                  type: string
+                  format: uri
+                  description: The endpoint Kashier delivers to. Must be a public `https` URL - non-`https` schemes, `localhost`, loopback, link-local, and private (RFC-1918) addresses are rejected.
+                headers:
+                  type: object
+                  description: Optional. Custom headers to send with every delivery to this webhook, as a flat string-to-string map. Defaults to `{}`.
+                  additionalProperties:
+                    type: string
+                events:
+                  $ref: "#/components/schemas/WebhookEventList"
+                mode:
+                  type: string
+                  description: The webhook only receives events emitted in this mode.
+                  enum:
+                    - test
+                    - live
+                isActive:
+                  type: boolean
+                  description: Optional. Whether the webhook is enabled. Defaults to `true`.
+            examples:
+              create:
+                value:
+                  name: Orders production endpoint
+                  url: https://shop.example.com/kashier/webhook
+                  headers:
+                    X-Shop-Token: whsec_live_abc123
+                    X-Env: production
+                  events:
+                    - pay
+                    - refund
+                    - void
+                    - TRANSFERRED
+                  mode: live
+                  isActive: true
+      responses:
+        "200":
+          description: The created webhook, in the same shape as an entry in the list response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v2/webhooks/events:
+    get:
+      operationId: listWebhookEvents
+      tags:
+        - Webhooks
+      summary: List subscribable events
+      description: |
+        Returns the catalog of event types a webhook can subscribe to - the exact values that
+        are valid in the `events` array of Create a webhook and Update a webhook.
+
+        Read this catalog rather than hard-coding a copy of the list. It is the source Kashier
+        validates against, so a list you maintain separately will drift the moment Kashier adds
+        an event, and a subscription containing a value that is not in the catalog is rejected.
+
+        Each entry pairs the literal `value` you subscribe with a human `label` and the
+        `resource` it belongs to. There are two families: **transaction** events, whose value
+        is the operation that produced them (`pay`, `authorize`, `capture`, `refund`, `void`,
+        `reversal`), and **transfer** events, whose value is the transfer status reached
+        (`INITIATED`, `IN_TRANSIT`, `TRANSFERRED`, `FAILED`). Casing is significant and matched
+        literally.
+
+        Note what is *not* in the catalog: a card decline, a Meeza payment, an Apple Pay
+        payment and a Fawry payment are all `pay` events - payment method and outcome are
+        variations inside the payload, not separate event types. Always read `data.status`
+        rather than treating the arrival of a `pay` event as proof of payment.
+      security:
+        - secretKey: []
+      responses:
+        "200":
+          description: The event catalog.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WebhookEventCatalogEntry"
+              examples:
+                catalog:
+                  value:
+                    - value: pay
+                      label: Payment
+                      resource: transaction
+                    - value: refund
+                      label: Refund
+                      resource: transaction
+                    - value: TRANSFERRED
+                      label: Transferred
+                      resource: transfer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+components:
+  securitySchemes:
+    secretKey:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Merchant secret key used to identify the merchant, obtained from Kashier's dashboard. Pass the raw secret key value in the `Authorization` header (NOT a "Bearer" token).
+    apiKey:
+      type: apiKey
+      in: header
+      name: api-key
+      description: API key obtained from the merchant dashboard under the Integrations section. The API key is different for the live and test environments, so make sure to use the correct one for each.
+  responses:
+    # ---------------------------------------------------------------------------
+    # Shared error contract.
+    #
+    # Kashier does not use one error envelope everywhere: the gateway's terminal
+    # handler emits `{ error: { cause }, messages: { en, ar }, status: "FAILURE" }`,
+    # while the auth and validation layers that run *before* a controller each
+    # return their own flat shape. Every response below therefore documents the
+    # shapes that can actually reach you at that status code, so you can branch on
+    # the HTTP status plus the keys that are present.
+    #
+    # Note the status codes for authentication - they are the opposite of what most
+    # APIs do, and of what Kashier's own older docs said:
+    #   * a MISSING Authorization header  -> 403 (not 401)
+    #   * an INVALID/expired credential   -> 401
+    #   * an IP outside your allow-list   -> 403
+    # ---------------------------------------------------------------------------
+    BadRequest:
+      description: |
+        The request was rejected before it was processed - a missing or malformed field,
+        a bad `merchantId`, or a feature that is switched off for your account.
+
+        Four different bodies can arrive with a 400, depending on which layer rejected you:
+
+        - `{ "message": "…" }` - the usual case. Field validation failed; the message is the
+          first validation error, localized with the `client-lang` request header.
+        - `{ "more_info": [ … ] }` - the request failed OpenAPI schema validation, and the
+          array holds one entry per schema error.
+        - `{ "error": "Invalid merchantId format. It should be in the format MID-XXX-XXX" }` -
+          `merchantId` did not match `MID-<digits>-<digits>`.
+        - `{ "error": { "cause": … }, "messages": { "en", "ar" }, "status": "FAILURE" }` - a
+          service rejected the request (this is also the shape some disabled feature flags use).
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "#/components/schemas/MessageError"
+              - $ref: "#/components/schemas/InputValidationError"
+              - $ref: "#/components/schemas/FieldError"
+              - $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            validation:
+              summary: Field validation failed
+              value:
+                message: amount is required
+            schemaValidation:
+              summary: OpenAPI schema validation failed
+              value:
+                more_info:
+                  - keyword: required
+                    dataPath: .body
+                    message: should have required property 'amount'
+            merchantIdFormat:
+              summary: Malformed merchantId
+              value:
+                error: Invalid merchantId format. It should be in the format MID-XXX-XXX
+    Unauthorized:
+      description: |
+        Your credential was **present but not accepted** - wrong, expired, revoked, or
+        belonging to the other environment (test keys do not work on live hosts, and vice
+        versa). Note that *omitting* the `Authorization` header gives you a **403**, not a
+        401; a 401 always means Kashier looked at a credential and rejected it.
+
+        A 401 is also what you get when your user's role lacks the permission the endpoint
+        needs, when a dashboard session no longer matches, and - on `authorizeFeatures`-gated
+        endpoints - when the feature is not enabled on your account.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "#/components/schemas/AuthorizationError"
+              - $ref: "#/components/schemas/MessageError"
+          examples:
+            invalidCredential:
+              summary: Bad or expired secret key
+              value:
+                error: Authorization error
+                message: Invalid secret key
+            notPermitted:
+              summary: Role lacks the required permission
+              value:
+                error: Authorization error
+                message: Not authorized to perform this action
+            unauthorized:
+              summary: Fallthrough / feature not enabled for your account
+              value:
+                message: Unauthorized
+    Forbidden:
+      description: |
+        Kashier refused to even look at a credential, or looked at where the call came from
+        and refused it. Three causes, all returning a flat `{ "message": … }`:
+
+        - **No `Authorization` header at all** - `No auth token provided`. This is the one
+          that surprises people: a missing header is a **403**, not a 401.
+        - **Your IP is not on the allow-list** - `Unauthorized IP address`. Every secret-key
+          call is checked against the per-merchant IP allow-list managed at `/v2/ip-address`.
+          An **empty** allow-list allows every IP, so this only appears once you have added
+          at least one entry - which makes it a common and confusing cause of a previously
+          working integration suddenly failing from a new server. Dashboard (JWT) callers are
+          not IP-checked.
+        - **A live-only endpoint called in test mode** - `This API is only available on live mode`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MessageError"
+          examples:
+            missingHeader:
+              summary: No Authorization header
+              value:
+                message: No auth token provided
+            ipNotAllowed:
+              summary: Caller IP is not on the merchant's allow-list
+              value:
+                message: Unauthorized IP address
+            liveOnly:
+              summary: Live-only endpoint called on the test host
+              value:
+                message: This API is only available on live mode
+    NotFound:
+      description: |
+        The resource does not exist, or it exists but does not belong to your merchant
+        account - Kashier scopes every lookup to your MID and reports someone else's record
+        as missing rather than as forbidden.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "#/components/schemas/ErrorEnvelope"
+              - $ref: "#/components/schemas/MessageError"
+          examples:
+            notFound:
+              summary: Standard error envelope
+              value:
+                error:
+                  cause: resource not found
+                messages:
+                  en: Payment session not found
+                  ar: Payment session not found
+                status: FAILURE
+    Conflict:
+      description: |
+        The write collided with a record that already exists. `message` names the field that
+        clashed - an invoice number, a category name, or a `merchantId` + `referenceId` pair.
+        Retrying the same request will keep failing; change the conflicting value instead.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/DuplicateKeyError"
+          examples:
+            duplicate:
+              value:
+                status: 409
+                message: The invoice number has already been used. Please enter another invoice number.
+                code: DUPLICATE_KEY_ERROR
+    ServerError:
+      description: |
+        Something failed inside Kashier. The body is either the standard envelope or a bare
+        `{ "message": … }`, depending on whether the failure was recognised. These are safe
+        to retry for reads; for writes, reconcile before retrying so you do not double-charge.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "#/components/schemas/ErrorEnvelope"
+              - $ref: "#/components/schemas/MessageError"
+  schemas:
+    ErrorEnvelope:
+      type: object
+      description: |
+        The standard Kashier error envelope, emitted by the gateway's terminal error handler
+        for any error a service raised deliberately. `status` is always the literal string
+        `FAILURE` here - do not confuse it with the numeric `status` on a success response.
+      properties:
+        error:
+          type: object
+          description: The technical cause. `cause` is the name of the error that was raised, not a merchant-facing message - use `messages` for anything you show a customer.
+          properties:
+            cause:
+              type: string
+              example: The request object is invalid
+        messages:
+          $ref: "#/components/schemas/LocalizedMessage"
+        status:
+          type: string
+          description: Always `FAILURE` on this envelope.
+          enum:
+            - FAILURE
+    MessageError:
+      type: object
+      description: A flat error message. Used by the authentication, validation, and live-mode layers, which run before a controller and do not use the standard envelope.
+      properties:
+        message:
+          type: string
+    AuthorizationError:
+      type: object
+      description: Returned when authentication or authorization failed after a credential was supplied. `message` varies with the underlying cause (`Invalid secret key`, `Invalid token`, `Invalid user type`, `Not authorized to perform this action`, `Your session has expired. Please log in again`, `Merchant <MID> is not live.`).
+      properties:
+        error:
+          type: string
+          enum:
+            - Authorization error
+        message:
+          type: string
+    InputValidationError:
+      type: object
+      description: Returned when a request fails OpenAPI schema validation at the gateway, before any other validation runs.
+      properties:
+        more_info:
+          type: array
+          description: One entry per schema violation.
+          items:
+            type: object
+            additionalProperties: true
+    FieldError:
+      type: object
+      description: A validation error reported under an `error` key rather than `message` - most notably a `merchantId` that does not match `MID-<digits>-<digits>`.
+      properties:
+        error:
+          type: string
+    DuplicateKeyError:
+      type: object
+      description: Returned when a write violates a uniqueness constraint.
+      properties:
+        status:
+          type: integer
+          enum:
+            - 409
+        message:
+          type: string
+          description: A field-specific message naming what already exists.
+        code:
+          type: string
+          enum:
+            - DUPLICATE_KEY_ERROR
+    LocalizedMessage:
+      type: object
+      description: Message localized in English and Arabic.
+      properties:
+        en:
+          type: string
+        ar:
+          type: string
+    Customer:
+      type: object
+      description: Customer information. It should include `customer.reference`, which will be used to link the merchant's customer with the payment's customer, and it should only be included when `saveCard` is `optional` or `forced`.
+      properties:
+        email:
+          type: string
+        reference:
+          type: string
+          description: customer reference ID
+    MetaData:
+      type: object
+      description: 'Order metadata. `displayNotes` is a nested key/value object whose note will be displayed on the PaymentUI screen, e.g. {"customKey": "customValue", "displayNotes": {"key": "value"}}.'
+      additionalProperties: true
+      properties:
+        displayNotes:
+          type: object
+          additionalProperties: true
+    Pagination:
+      type: object
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+        page:
+          type: integer
+        pages:
+          type: integer
+        lastPage: {}
+    HistoryEntry:
+      type: object
+      description: A status change / action taken on the resource.
+      properties:
+        status:
+          type: string
+          description: The action performed (e.g., "OPENED")
+        date:
+          type: string
+          description: The timestamp of the action.
+    OrderStatus:
+      type: string
+      description: |
+        The order-level state machine - the single field that answers "was this order paid?".
+        Distinct from the per-transaction `status`, and distinct again from the
+        `Approved`/`Rejected`/`Unknown` labels the transactions list projects.
+
+        An order sitting at `INITIATED` after the customer has gone is a reconciliation
+        candidate, not a confirmed failure: both an in-progress transaction and one whose
+        outcome is genuinely unknown land here.
+
+        - `INITIATED` - created, with no terminal money movement yet: 3DS still pending,
+          awaiting capture, or an outcome Kashier could not confirm.
+        - `CAPTURED` - money captured. This is the paid state.
+        - `AUTHORIZED` - funds held on the card but not yet captured (auth-and-capture flow).
+        - `FAILED` - the payment attempt was declined or errored.
+        - `CANCELLED` - cancelled, for example an authorization that was voided.
+        - `REVERSED` - reversed (POS reversal).
+        - `EXPIRED` - expired before completion.
+        - `REJECTED` - rejected, for example an installment or BNPL application turned down.
+      enum:
+        - INITIATED
+        - CAPTURED
+        - AUTHORIZED
+        - FAILED
+        - CANCELLED
+        - REVERSED
+        - EXPIRED
+        - REJECTED
+    TransactionStatus:
+      type: string
+      description: The raw outcome of one transaction attempt. This is also the value Kashier sends as `data.status` on a payment webhook. `SUCCESS` maps to order `CAPTURED`; `FAILURE` to `FAILED`; `INITIATED`, `UNKNOWN` and `PENDING` all map to order `INITIATED`. Treat `UNKNOWN` as neither paid nor failed until you have reconciled it.
+      enum:
+        - SUCCESS
+        - FAILURE
+        - INITIATED
+        - PENDING
+        - UNKNOWN
+        - EXPIRED
+        - CANCEL
+        - REVOKED
+    ReconciliationVerdict:
+      type: string
+      description: |
+        Kashier's own verdict on whether a transaction matches the counterpart record it was
+        checked against. Defaults to `NA` - intermediate steps such as `3dsecure_verify` are
+        never reconciled on their own, so `NA` on those is normal and not a warning sign.
+
+        - `OK` - reconciled and matched.
+        - `Failed` - reconciliation ran but did not match. Investigate this transaction.
+        - `Not_Exists` - the counterpart record was not found on the side being reconciled.
+        - `NA` - not applicable, or not yet reconciled. The default.
+      enum:
+        - OK
+        - Failed
+        - Not_Exists
+        - "NA"
+    ReconciledOrderTransaction:
+      type: object
+      description: |
+        One attempt against the order. An order normally holds several: the 3DS legs, the pay
+        itself, and later any capture, refund or void. Heavy internal fields (`request`,
+        `response`, `requestCredentials`, `pccFees`) are stripped from this projection.
+      additionalProperties: true
+      properties:
+        operation:
+          type: string
+          description: What this transaction did - `pay`, `3dsecure_verify`, `authenticate_payer`, `capture`, `refund`, `void`, `reversal`, and so on.
+        status:
+          $ref: "#/components/schemas/TransactionStatus"
+        transactionResponseCode:
+          type: string
+          description: The provider or gateway code - an ISO-8583 numeric (`00`, `51`), an alpha gateway code (`APPROVED`, `DECLINED`, `AUTHENTICATION_IN_PROGRESS`), or a Kashier `k_*` code.
+        transactionResponseMessage:
+          $ref: "#/components/schemas/LocalizedMessage"
+        reconcilation:
+          allOf:
+            - $ref: "#/components/schemas/ReconciliationVerdict"
+          description: Kashier's reconciliation of this transaction against the provider. Note the spelling - one `i` - in both the API and the underlying schema.
+        merchantWebhookReconciliation:
+          allOf:
+            - $ref: "#/components/schemas/ReconciliationVerdict"
+          description: Whether the webhook Kashier sent you for this transaction was delivered and acknowledged.
+        kashierBlocked:
+          type: boolean
+          description: "`true` when Kashier declined the attempt itself - for example the card-retry guard - before it reached the acquirer. Blocked transactions are excluded from reconciliation jobs."
+        isSettled:
+          type: boolean
+          description: Whether this transaction has been settled to your balance.
+        settlementDate:
+          type: string
+          description: The date the transaction settled.
+        settlementWindowId:
+          type: string
+          description: The settlement window this transaction was grouped into. Use it with the settlement reporting endpoints to find the payout it landed in.
+        settlementBatchId:
+          type: string
+          description: The settlement batch this transaction was grouped into.
+    ReconciledOrder:
+      type: object
+      description: An order as stored by Kashier, projected for reconciliation. Fields beyond those listed here are returned as stored, so treat this as an open object.
+      additionalProperties: true
+      properties:
+        merchantOrderId:
+          type: string
+          description: Your own order identifier - the one `search` matches against.
+        orderId:
+          type: string
+          description: Kashier's order identifier.
+        orderReference:
+          type: string
+          description: The human-readable order reference Kashier assigned.
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        interChangeRate:
+          type: string
+          description: Which interchange band the transaction fell into.
+        transactions:
+          type: array
+          description: Every transaction recorded against this order, in the order they happened.
+          items:
+            $ref: "#/components/schemas/ReconciledOrderTransaction"
+    CreatePaymentSessionRequest:
+      type: object
+      required:
+        - expireAt
+        - maxFailureAttempts
+        - amount
+        - currency
+        - order
+        - merchantId
+        - merchantRedirect
+        - type
+        - display
+        - customer
+      properties:
+        expireAt:
+          type: string
+          description: When the payment session expires. Must be a future ISO 8601 timestamp.
+        maxFailureAttempts:
+          type: integer
+          description: Maximum number of payment attempts.
+        paymentType:
+          type: string
+          description: Payment type, e.g. `credit`.
+        amount:
+          type: string
+          description: Order amount, e.g., `100`.
+        currency:
+          type: string
+          description: Order currency, e.g., `EGP`.
+          enum:
+            - EGP
+            - USD
+            - GBP
+            - EUR
+        order:
+          type: string
+          description: Unique order identifier. (The docs' body table names this field `orderId`, but request and response examples use `order`.)
+        merchantId:
+          type: string
+          description: Merchant account number or merchant ID, e.g., `MID-123-123`.
+        mode:
+          type: string
+          description: Mode of operation, test or live, e.g., `mode="test"`. (Documented in the body table but not present in the docs' request example.)
+        metaData:
+          $ref: "#/components/schemas/MetaData"
+        description:
+          type: string
+          description: Order description; must be less than 120 characters.
+        allowedMethods:
+          type: string
+          description: "Defines allowed payment methods. Default: `card, bank_installments, wallet, bnpl`. If you want to display only a specific provider (for example, Valu or QNB), you can do so by specifying it within array brackets alongside its payment method. For example: bnpl[valu], bank_installments[qnb], and so on."
+        defaultMethod:
+          type: string
+          description: 'To determine which method you want PaymentUI to open on. By default PaymentUI opens on card method. defaultMethod accepts the pattern "method,provider/abbreviation". Example: for the installment method use `bank_installments`; to open PaymentUI on certain installment plans of NBE bank use `bank_installments,NBE`.'
+        merchantRedirect:
+          type: string
+          description: "merchantRedirect should be URI encoded: urlencode(https://www.your_website.com/redirect)"
+        serverWebhook:
+          type: string
+          description: Pass an endpoint to receive server-to-server notifications. Your application only needs a page that accepts unauthenticated POST requests; the event object is sent as JSON in the request body.
+        redirectMethod:
+          type:
+            - string
+            - "null"
+          description: 'The redirection method after payment. Default method is get, ex: redirectMethod="post"'
+        failureRedirect:
+          type: boolean
+          description: To choose to redirect after first payment failure or not. Its value is TRUE or FALSE; default value is TRUE.
+        connectedAccount:
+          type: string
+          description: Used in case of making payments on behalf of your Connected Account by passing the Sub Merchant/Connected Account Merchant Id, e.g. connectedAccount="MID-452-644".
+        type:
+          type: string
+          description: "Defines the type of Kashier origin. Default: `external`."
+        brandColor:
+          type: string
+          description: "Specifies branding color using a hex or rgba value. Default: `rgba(45, 164, 78, 0.9)`."
+        display:
+          type: string
+          description: "Specifies the display language of the I-frame. Options: `ar` or `en`."
+          enum:
+            - ar
+            - en
+        iframeBackgroundColor:
+          type: string
+          description: Background color of the payment iframe, e.g. `#FFFFFF`.
+        manualCapture:
+          type: boolean
+          description: "`TRUE`: Authorize first, then capture/release. `FALSE`: Direct capture without authorization."
+        customer:
+          $ref: "#/components/schemas/Customer"
+        saveCard:
+          type: string
+          description: "Defines if card information is saved. Options: `optional` or `forced`."
+          enum:
+            - optional
+            - forced
+        retrieveSavedCard:
+          type: boolean
+          description: Whether to retrieve the customer's saved cards on the payment page.
+        interactionSource:
+          type: string
+          description: Must be `MOTO` or `ECOMMERCE` when using a token or saving a card for repeat payments.
+          enum:
+            - MOTO
+            - ECOMMERCE
+        enable3DS:
+          type: boolean
+          description: "`TRUE`: Enables 3DS for saved card payments. `FALSE`: Disables 3DS."
+        notes:
+          type: string
+          description: Add any additional information about this payment. This could include special instructions, or context for the recipient.
+    SessionStatus:
+      type: string
+      description: |
+        Where a payment session currently is. A session starts `CREATED`, becomes `OPENED`
+        when the customer lands on the payment page, `PENDING` while an attempt is in flight,
+        and then settles into one of the final states. `ABANDONED` is what Abandon a payment
+        session sets; `EXPIRED` is what the session reaches on its own at `expireAt`.
+      enum:
+        - CREATED
+        - OPENED
+        - PENDING
+        - ABANDONED
+        - PAID
+        - FAILED
+        - EXPIRED
+        - AUTHORIZED
+        - REFUNDED
+        - PARTIALLY_REFUNDED
+        - REFUND_PENDING
+        - VOIDED
+        - REVERSED
+        - REJECTED
+    PaymentSession:
+      type: object
+      description: A created payment session.
+      properties:
+        status:
+          $ref: "#/components/schemas/SessionStatus"
+        failureAttempts:
+          type: integer
+        capturedAmount:
+          type: number
+        refundedAmount:
+          type: number
+        _id:
+          type: string
+        merchantId:
+          type: string
+        expireAt:
+          type: string
+        maxFailureAttempts:
+          type: integer
+        paymentParams:
+          type: object
+          description: The payment parameters the session was created with (echoed back, plus hash/store info).
+          additionalProperties: true
+        apiKey:
+          type: string
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryEntry"
+        webhookNotifications:
+          type: array
+          items: {}
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        __v:
+          type: integer
+        sessionUrl:
+          type: string
+          description: The URL that will be used to redirect the customer to the payment page. You can use it as the `src` attribute in a link or iframe.
+    PaymentSessionDetails:
+      type: object
+      description: Payment session details returned by "Get payment session".
+      properties:
+        sessionId:
+          type: string
+          description: A unique identifier for the payment session.
+        status:
+          type: string
+          description: The current status of the payment session (e.g., 'PENDING').
+        createdAt:
+          type: string
+          description: (ISO 8601 timestamp) The date and time when the session was created.
+        updatedAt:
+          type: string
+          description: (ISO 8601 timestamp) The date and time when the session was updated.
+        merchantId:
+          type: string
+          description: The unique identifier of the merchant initiating the session.
+        merchantOrderId:
+          type: string
+          description: The merchant's custom order reference.
+        amount:
+          type: string
+          description: The payment amount in the specified currency.
+        currency:
+          type: string
+          description: The currency of the payment (e.g., "EGP").
+        method:
+          type: string
+          description: The payment method used (e.g., 'card').
+        orderId:
+          type: string
+          description: The unique order identifier (may be "NA" if not applicable).
+        paymentChannel:
+          type: string
+          description: The payment channel used (e.g., "ONLINE").
+        rfsDate:
+          type: string
+          description: Reserved for future settlement date (may be "NA" if not applicable).
+        lastTransactionType:
+          type: string
+          description: The type of the last transaction (may be "NA" if not applicable).
+        issuerAuthorizationCode:
+          type: string
+          description: The authorization code from the card issuer (may be "NA" if not applicable).
+        metaData:
+          $ref: "#/components/schemas/MetaData"
+        customer:
+          $ref: "#/components/schemas/Customer"
+        history:
+          type: array
+          description: A list of status changes and actions taken on the session.
+          items:
+            $ref: "#/components/schemas/HistoryEntry"
+    RefundRequest:
+      type: object
+      description: Refund an order (partially or fully). Refunds use your available Kashier balance.
+      required:
+        - apiOperation
+        - transaction
+      properties:
+        apiOperation:
+          type: string
+          description: Should be REFUND to be able to make a refund request
+          enum:
+            - REFUND
+        reason:
+          type: string
+          description: Reason for the refund.
+        transaction:
+          type: object
+          properties:
+            amount:
+              type: number
+              description: The amount to be refunded. It is not permitted for the refund amount to exceed the amount of the original transaction.
+    VoidRequest:
+      type: object
+      description: Void (cancel) a transaction of the order, fully or partially.
+      required:
+        - apiOperation
+        - transaction
+      properties:
+        apiOperation:
+          type: string
+          description: Should be VOID to be able to make a void request
+          enum:
+            - VOID
+        transaction:
+          type: object
+          properties:
+            amount:
+              type: number
+              description: The amount to be captured
+            targetTransactionId:
+              type: string
+              description: The transaction ID that is returned from the response transactionId
+    CaptureRequest:
+      type: object
+      description: Capture a previously authorized amount, fully or partially. You should capture the amount before 7 days or 30 days depending on your configuration.
+      required:
+        - apiOperation
+        - transaction
+      properties:
+        apiOperation:
+          type: string
+          description: Should be CAPTURE to make a capture request
+          enum:
+            - CAPTURE
+        transaction:
+          type: object
+          properties:
+            amount:
+              type: number
+              description: The amount to be captured
+    ReversalRequest:
+      type: object
+      description: |
+        Reverse a transaction on the order. Reversal is the rail-level undo used mainly by
+        card-present and BNPL flows; for an ordinary online card sale you want VOID (before
+        settlement) or REFUND (after).
+
+        Kashier has not published the field list beyond `apiOperation`, so any additional
+        fields are passed through as sent.
+      additionalProperties: true
+      required:
+        - apiOperation
+      properties:
+        apiOperation:
+          type: string
+          description: Should be REVERSAL to make a reversal request.
+          enum:
+            - REVERSAL
+    OrderOperationResult:
+      type: object
+      description: The result of a refund, void, capture or reversal. The top-level `status` is `SUCCESS` when Kashier processed the request; the resulting order state is inside `response.status` (for example `PARTIALLY_REFUNDED` after a partial refund, `CANCELLED` after a void, `CAPTURED` after a capture).
+      properties:
+        response:
+          type: object
+          additionalProperties: true
+        transactionId:
+          type: string
+        messages:
+          $ref: "#/components/schemas/LocalizedMessage"
+        status:
+          type: string
+        provider:
+          type: object
+          properties:
+            type:
+              type: string
+            version:
+              type: string
+    Webhook:
+      type: object
+      description: A webhook configured through the webhook management module (`/v2/webhooks`). Each one has its own URL, its own event subscriptions, and its own mode, so you can point test and live traffic at different endpoints.
+      properties:
+        _id:
+          type: string
+          description: Unique identifier for the webhook - this is the `webhookId` used in Update a webhook and Delete a webhook.
+          example: 66a1f2c3e4b0a1234567890a
+        merchantId:
+          type: string
+          description: The merchant the webhook belongs to.
+          example: MID-10293
+        name:
+          type: string
+          description: Your label for the webhook.
+        url:
+          type: string
+          format: uri
+          description: The endpoint Kashier delivers to.
+        headers:
+          type: object
+          description: Custom headers Kashier sends with every delivery to this webhook, as a flat string-to-string map.
+          additionalProperties:
+            type: string
+        events:
+          $ref: "#/components/schemas/WebhookEventList"
+        mode:
+          type: string
+          description: The webhook only receives events emitted in this mode.
+          enum:
+            - test
+            - live
+        isActive:
+          type: boolean
+          description: Whether the webhook currently receives deliveries.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    WebhookDeliveryRecord:
+      type: object
+      description: One recorded webhook delivery attempt (or set of attempts).
+      properties:
+        resourceType:
+          type: string
+          description: The kind of resource this delivery relates to.
+          enum:
+            - transaction
+            - transfer
+        resourceId:
+          type: string
+          description: The transaction or transfer id this delivery relates to.
+        webhookId:
+          type:
+            - string
+            - "null"
+          description: The webhook this delivery came from, or `null` if it was a per-session webhook passed directly on the transaction.
+        eventType:
+          type: string
+          description: The event that triggered this delivery - a transaction operation value for transaction records, or a transfer status value for transfer records.
+        mode:
+          type: string
+          enum:
+            - test
+            - live
+        url:
+          type: string
+          format: uri
+          description: The destination URL the delivery was sent to.
+        status:
+          type: string
+          description: Delivery status, e.g. `delivered`, `failed`, `pending`.
+        attempts:
+          type: integer
+          description: Number of delivery attempts recorded.
+        payload:
+          type: object
+          additionalProperties: true
+          description: The request body sent, projected to a fixed, always-visible field set. Custom `headers` configured on the webhook are never included in this response.
+        responses:
+          type: array
+          description: One entry per delivery attempt.
+          items:
+            type: object
+            properties:
+              status:
+                type: integer
+                description: The receiving endpoint's HTTP status for this attempt.
+              body:
+                type: string
+                description: The receiving endpoint's response body for this attempt.
+              date:
+                type: string
+                format: date-time
+        isServerWebhook:
+          type: boolean
+          description: "`true` if this delivery went to a per-session webhook rather than a configured webhook."
+        isTest:
+          type: boolean
+          description: "`true` if this record came from Test a webhook rather than a real delivery."
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    WebhookEvent:
+      type: string
+      description: |
+        A single event type a webhook can be subscribed to. Six are transaction events
+        (`pay`, `authorize`, `capture`, `refund`, `void`, `reversal`) and four are transfer
+        status events (`INITIATED`, `IN_TRANSIT`, `TRANSFERRED`, `FAILED`). The casing is
+        significant - the values are matched literally against the transaction operation or
+        the transfer status that produced the event, so send them exactly as listed.
+      enum:
+        - pay
+        - authorize
+        - capture
+        - refund
+        - void
+        - reversal
+        - INITIATED
+        - IN_TRANSIT
+        - TRANSFERRED
+        - FAILED
+    WebhookEventList:
+      type: array
+      description: The event types a webhook is subscribed to.
+      items:
+        $ref: "#/components/schemas/WebhookEvent"
+    WebhookEventCatalogEntry:
+      type: object
+      description: One entry in the subscribable-event catalog.
+      properties:
+        value:
+          allOf:
+            - $ref: "#/components/schemas/WebhookEvent"
+          description: The literal value to put in a webhook's `events` array.
+        label:
+          type: string
+          description: A human-readable name for the event, suitable for a settings UI.
+        resource:
+          type: string
+          description: Which resource emits the event.
+          enum:
+            - transaction
+            - transfer

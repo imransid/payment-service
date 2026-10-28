@@ -1,0 +1,36 @@
+{
+  "expireAt": "2030-01-01 00:00:00+00:00",
+  "maxFailureAttempts": 3,
+  "paymentType": "credit",
+  "amount": "100.00",
+  "currency": "EGP",
+  "order": "8f64saf6sa4",
+  "merchantRedirect": "https://your-website.com/redirect",
+  "display": "en",
+  "type": "one-time",
+  "allowedMethods": "card,wallet",
+  "redirectMethod": null,
+  "iframeBackgroundColor": "#FFFFFF",
+  "metaData": {
+    "customKey": "customValue",
+    "displayNotes": {
+      "key": "value"
+    }
+  },
+  "merchantId": "YOUR_MID",
+  "failureRedirect": false,
+  "brandColor": "#FF5733",
+  "defaultMethod": "card",
+  "description": "Payment for order ORD123456",
+  "manualCapture": false,
+  "customer": {
+    "email": "john@example.com",
+    "reference": "894321"
+  },
+  "saveCard": "optional",
+  "retrieveSavedCard": true,
+  "interactionSource": "ECOMMERCE",
+  "enable3DS": true,
+  "serverWebhook": "https://your_webhook_url",
+  "notes": "Special handling required"
+}

@@ -1,0 +1,7 @@
+{
+  "apiOperation": "REFUND",
+  "reason": "Customer returned one item",
+  "transaction": {
+    "amount": 3
+  }
+}

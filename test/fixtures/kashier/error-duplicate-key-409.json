@@ -1,0 +1,5 @@
+{
+   "status": 409,
+   "message": "The invoice number has already been used. Please enter another invoice number.",
+   "code": "DUPLICATE_KEY_ERROR"
+}

@@ -1,0 +1,110 @@
+{
+  "response": {
+    "status": "SUCCESS",
+    "gatewayCode": "APPROVED",
+    "gatewayMessage": "Payment accepted",
+    "transactionResponseCode": "00",
+    "transactionResponseMessage": {
+      "en": "Approved",
+      "ar": "تمت الموافقة"
+    },
+    "transactionId": "TX-69827599",
+    "transactionDate": "2022-04-13 10:44:46.724000+00:00",
+    "settlementDate": "2022-04-13",
+    "amount": 10,
+    "currency": "EGP",
+    "operation": "refund",
+    "merchantIdentifier": "TESTQNBINHOUSE03",
+    "payload": {
+      "authorizationResponse": {
+        "cardSecurityCodeError": "M",
+        "commercialCard": "888",
+        "commercialCardIndicator": "3",
+        "financialNetworkCode": "777",
+        "posData": "1025100006600",
+        "posEntryMode": "812",
+        "processingCode": "203000",
+        "responseCode": "00",
+        "stan": "199804",
+        "transactionIdentifier": "123456789"
+      },
+      "gatewayEntryPoint": "WEB_SERVICES_API",
+      "merchant": "",
+      "order": {
+        "amount": 14,
+        "chargeback": {
+          "amount": 0,
+          "currency": "EGP"
+        },
+        "creationTime": "2022-04-13 10:39:31.655000+00:00",
+        "currency": "EGP",
+        "id": "93c799ea-ae6c-485c-bf36-a385acbb8c13",
+        "lastUpdatedTime": "2022-04-13 10:44:46.764000+00:00",
+        "merchantAmount": 14,
+        "merchantCategoryCode": "8211",
+        "merchantCurrency": "EGP",
+        "reference": "6228c89970bbfb001898c9fc",
+        "status": "PARTIALLY_REFUNDED",
+        "totalAuthorizedAmount": 14,
+        "totalCapturedAmount": 14,
+        "totalDisbursedAmount": 0,
+        "totalRefundedAmount": 10
+      },
+      "response": {
+        "acquirerCode": "00",
+        "cardSecurityCode": {
+          "acquirerCode": "M",
+          "gatewayCode": "MATCH"
+        },
+        "gatewayCode": "APPROVED"
+      },
+      "result": "SUCCESS",
+      "sourceOfFunds": {
+        "provided": {
+          "card": {
+            "brand": "",
+            "expiry": {
+              "month": "6",
+              "year": "22"
+            },
+            "fundingMethod": "CREDIT",
+            "number": "512345******2346",
+            "scheme": "MASTERCARD",
+            "storedOnFile": "NOT_STORED"
+          }
+        },
+        "type": "CARD"
+      },
+      "timeOfLastUpdate": "2022-04-13 10:44:46.764000+00:00",
+      "timeOfRecord": "2022-04-13 10:44:46.724000+00:00",
+      "transaction": {
+        "acquirer": {
+          "batch": 20220413,
+          "date": "0413",
+          "id": "QNBAAIH_S2I",
+          "merchantId": 79447918,
+          "settlementDate": "2022-04-13",
+          "timeZone": "+0200",
+          "transactionId": "123456789"
+        },
+        "amount": 10,
+        "currency": "EGP",
+        "id": "TX-69827599",
+        "receipt": "210310200874",
+        "source": "INTERNET",
+        "stan": "200874",
+        "terminal": "80000145",
+        "type": "REFUND"
+      },
+      "version": "62"
+    },
+    "cardOrderId": "93c799ea-ae6c-485c-bf36-a385acbb8c13",
+    "creationDate": "2022-04-13 10:44:46.724000+00:00",
+    "orderReference": "TEST-ORD-37089"
+  },
+  "messages": {
+    "en": "Congratulations! Your refund was successful",
+    "ar": "تهانينا! تمت معاملة استرداد الأموال بنجاح"
+  },
+  "status": "SUCCESS"
+}

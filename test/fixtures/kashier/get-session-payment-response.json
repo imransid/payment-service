@@ -1,0 +1,35 @@
+{
+  "message": "success",
+  "data": {
+    "sessionId": "67ada35e9d5266001295b153",
+    "status": "PENDING",
+    "createdAt": "2025-02-13 07:46:38.018000+00:00",
+    "updatedAt": "2025-02-13 09:57:23.780000+00:00",
+    "merchantId": "MID-XXXX-XXXX",
+    "merchantOrderId": "testOrder123",
+    "amount": "100.00",
+    "currency": "EGP",
+    "method": "card",
+    "orderId": "NA",
+    "paymentChannel": "ONLINE",
+    "rfsDate": "NA",
+    "lastTransactionType": "NA",
+    "issuerAuthorizationCode": "NA",
+    "metaData": {
+      "customKey": "customValue",
+      "displayNotes": {
+        "key": "value"
+      }
+    },
+    "customer": {
+      "email": "john@example.com",
+      "reference": "894321"
+    },
+    "history": [
+      {
+        "status": "OPENED",
+        "date": "2025-02-13 09:57:23.783000+00:00"
+      }
+    ]
+  }
+}

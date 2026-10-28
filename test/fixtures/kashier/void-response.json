@@ -1,0 +1,92 @@
+{
+  "response": {
+    "apiOperation": "VOID",
+    "operation": "void",
+    "currency": "EGP",
+    "result": "SUCCESS",
+    "status": "CANCELLED",
+    "amount": 1,
+    "certainty": "ESTIMATED",
+    "chargeback": {
+      "amount": 0,
+      "currency": "EGP"
+    },
+    "creationTime": "2023-09-14 13:58:45.411000+00:00",
+    "id": "c4e94e5d-456e-477b-9adf-e13500b03cde",
+    "lastUpdatedTime": "2023-09-14 13:59:42.373000+00:00",
+    "merchantAmount": 1,
+    "merchantCategoryCode": "8211",
+    "merchantCurrency": "EGP",
+    "reference": "1694699921",
+    "totalAuthorizedAmount": 0,
+    "totalCapturedAmount": 0,
+    "totalDisbursedAmount": 0,
+    "totalRefundedAmount": 0,
+    "authentication": {
+    },
+    "paymentMethod": {
+      "type": "card",
+      "card": {
+        "maskedCard": "512345******0008",
+        "cardBrand": "Mastercard",
+        "agreement": null,
+        "cardHolderName": "John Doe",
+        "expiryMonth": "25",
+        "expiryYear": "06",
+        "save": null,
+        "number": "512345******0008",
+        "nameOnCard": "John Doe",
+        "expiry": {
+          "month": "25",
+          "year": "06"
+        },
+        "installments": {
+        }
+      }
+    },
+    "metaData": {
+      "amount": 1,
+      "currency": "EGP",
+      "redirectMethod": "post",
+      "id": 1694699921,
+      "auth": true,
+      "ip": "203.0.113.178",
+      "merchantWebhook": "https://your-call-back-url.com/webhook"
+    },
+    "merchantId": "MID-2-670",
+    "order": {
+      "amount": 1,
+      "currency": "EGP",
+      "callbackURL": "https://your-call-back-url.com",
+      "systemOrderId": "c4e94e5d-456e-477b-9adf-e13500b03cde"
+    },
+    "merchantRedirectUrl": "https://your-call-back-url.com?",
+    "apiKeyId": "6243195989b6bfa3e0286e0e",
+    "method": "card",
+    "creationDate": "2023-09-14 16:58:44.826000+00:00",
+    "orderId": "c4e94e5d-456e-477b-9adf-e13500b03cde",
+    "merchantOrderId": "1694699921",
+    "orderReference": "TEST-ORD-193343485",
+    "paymentType": "ext-internal-hidden-test",
+    "providerType": "mpgs",
+    "fees": {
+      "transaction": 0,
+      "processing": 0
+    },
+    "bank": "qnb",
+    "interactionSource": "ECOMMERCE",
+    "device": {
+    },
+    "transactionId": "TX-2670193217984",
+    "transactionResponseCode": "00",
+    "transactionResponseMessage": {
+      "en": "Approved",
+      "ar": "تمت الموافقة"
+    }
+  },
+  "status": "SUCCESS",
+  "provider": {
+    "type": "mpgs",
+    "version": "68"
+  }
+}

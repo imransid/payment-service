@@ -1,0 +1,14 @@
+{
+    "expireAt": "2030-01-01T00:00:00.000Z",
+    "maxFailureAttempts": 3,
+    "paymentType": "credit",
+    "amount": "100.00",
+    "currency": "EGP",
+    "order": "quickstart-001",
+    "merchantId": "YOUR_MID",
+    "merchantRedirect": "https://your-website.com/redirect",
+    "display": "en",
+    "type": "one-time",
+    "allowedMethods": "card,wallet",
+    "customer": { "email": "you@example.com", "reference": "customer-001" }
+  }

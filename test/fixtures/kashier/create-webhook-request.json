@@ -1,0 +1,11 @@
+{
+    "name": "Orders staging endpoint",
+    "url": "https://your-website.com/kashier-webhook",
+    "headers": {
+      "X-Shop-Token": "replace-with-your-own-token",
+      "X-Env": "staging"
+    },
+    "events": ["pay", "refund", "void", "TRANSFERRED"],
+    "mode": "test",
+    "isActive": true
+  }

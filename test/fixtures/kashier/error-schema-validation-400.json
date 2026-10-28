@@ -1,0 +1,5 @@
+{
+   "more_info": [
+       { "message": "should have required property 'amount'" }
+   ]
+}

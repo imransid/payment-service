@@ -379,11 +379,21 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | Only the current attempt (latest with a session) decides FAILED or EXPIRED | An old attempt ending must not undo a newer retry. Success from any attempt is always applied (late success or double charge). |
 | 2026-10-28 | A success with no reported amount goes to REQUIRES_REVIEW | Amount integrity cannot be checked, so it never auto-succeeds (spec 8.8). |
 | 2026-10-28 | Refunds are reserved (PENDING) before the gateway call; reserved amounts count toward the limit | Two refunds at the same time can never exceed the paid amount. |
+| 2026-10-28 | Marketplace payee: optional `payee { reference, providerAccountRef? }` on payments; connections have `supportsConnectedAccounts`; Kashier gets `connectedAccount.merchantId` | Rafa's decision for Go Style. A payment with providerAccountRef on a connection without the flag is rejected (`CONNECTED_ACCOUNTS_NOT_SUPPORTED`). |
+| 2026-10-28 | Kashier `connectedAccount` is sent as an object `{ merchantId }` (the Connected accounts guide), not a string (the OpenAPI type) | The docs disagree; the guide and Rafa's brief both use the object. |
+| 2026-10-28 | Kashier session statuses map as documented in docs/learning/phase-06-kashier.md; unknown statuses count as PENDING | Never succeed or fail on a value we do not know; reconciliation asks again. |
+| 2026-10-28 | Kashier `serverWebhook` is only sent when the webhook URL is https | Kashier cannot reach localhost; configured webhooks must be public https per the docs. |
+| 2026-10-28 | `maxFailureAttempts: 3` on every Kashier session | Required field; lets the customer retry a declined card on the same page. |
+| 2026-10-28 | The Kashier test card expiry `06/25` approves, per the Kashier testing page | Answers the open question from Phase 1; Rafa confirms it in the manual browser test. |
 | 2026-10-28 | In v1, resolving a review to REFUNDED only records a refund already done outside (for example in the Kashier dashboard) | The admin enters the gateway refund reference and a reason. No gateway call from this action. An admin-triggered gateway refund can be added in Phase 10 as a separate action. |
 
 ## 15. Open questions
 
 | Question | Needed by |
 |----------|-----------|
-| Does the Kashier test card with expiry `06/25` still give APPROVED? | Phase 6 |
+| Does the Kashier test card with expiry `06/25` still give APPROVED? The docs say yes; confirm in the manual browser test. | Manual test |
+| Kashier: commission or fee split for connected-account (marketplace) payments. Not documented; not built in v1. | Ask Kashier |
+| Kashier: who refunds a connected-account payment, and where that money settles. Not documented. | Ask Kashier |
+| Kashier: is `connectedAccount` an object `{ merchantId }` (guide) or a string (OpenAPI) on POST /v3/payment/sessions? | Ask Kashier |
+| Kashier: a published example of the get-session-payment response for PAID (amount format, orderId). Only PENDING is documented. | Ask Kashier |
 | Exact Kashier refund endpoint and fields. | Phase 10 |

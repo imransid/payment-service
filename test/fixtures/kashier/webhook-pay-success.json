@@ -1,0 +1,42 @@
+{
+  "event": "pay",
+  "data": {
+      "merchantOrderId": "1642935044835",
+      "kashierOrderId": "efb3d440-e3bf-4c86-b98e-c7bb1cbbcca1",
+      "orderReference": "TEST-ORD-33581",
+      "transactionId": "TX-249893122",
+      "status": "SUCCESS",
+      "method": "card",
+      "creationDate": "2022-01-23T10:50:54.261Z",
+      "amount": 11334,
+      "currency": "EGP",
+      "card": {
+      "cardInfo": {
+          "cardHolderName": "John Doe",
+          "cardBrand": "Mastercard",
+          "maskedCard": "511111******1118"
+      },
+      "merchant": { "merchantRedirectURL": "http://localhost:9000/callback" },
+      "amount": 11334,
+      "currency": "EGP"
+      },
+      "metaData": { "time": "2022-01-23T10:50:52.562Z" },
+      "transactionResponseCode": "00",
+      "transactionResponseMessage": { "en": "Approved", "ar": "تمت الموافقة" },
+      "channel": "online | e-commerce",
+      "merchantDetails": { "businessEmail": "billing@example.com" },
+      "signatureKeys": [
+      "amount",
+      "channel",
+      "currency",
+      "kashierOrderId",
+      "merchantOrderId",
+      "method",
+      "orderReference",
+      "status",
+      "transactionId",
+      "transactionResponseCode"
+      ],
+      "platform": {}
+  }
+}

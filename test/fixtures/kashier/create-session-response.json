@@ -1,0 +1,60 @@
+{
+  "status": "CREATED",
+  "failureAttempts": 0,
+  "capturedAmount": 0,
+  "refundedAmount": 0,
+  "_id": "67adc07584f10c00121f6739",
+  "merchantId": "MID-XXXX-XXXX",
+  "expireAt": "2025-01-28 17:27:32.359000+00:00",
+  "maxFailureAttempts": 3,
+  "paymentParams": {
+    "display": "en",
+    "paymentType": "credit",
+    "amount": "100.00",
+    "currency": "EGP",
+    "order": "as8f64a5",
+    "merchantRedirect": "https://your-website.com/redirect",
+    "type": "one-time",
+    "allowedMethods": "card,wallet",
+    "redirectMethod": null,
+    "iframeBackgroundColor": "#FFFFFF",
+    "metaData": {
+      "customKey": "customValue",
+      "displayNotes": {
+        "key": "value"
+      }
+    },
+    "failureRedirect": false,
+    "brandColor": "#FF5733",
+    "defaultMethod": "card",
+    "description": "Payment for order ORD123456",
+    "manualCapture": false,
+    "customer": {
+      "email": "john@example.com",
+      "reference": "894321"
+    },
+    "saveCard": "optional",
+    "retrieveSavedCard": true,
+    "interactionSource": "ECOMMERCE",
+    "enable3DS": true,
+    "serverWebhook": "https://your_webhook_url",
+    "notes": "Special handling required",
+    "hash": "3a657fb8e653c024a4abdd31b084082c8bbd4d9438f98451ca42a4abeb49766d",
+    "storeName": "Demo",
+    "store": "Demo"
+  },
+  "apiKey": "{{merchant_api_key}}",
+  "history": [
+    {
+      "status": "CREATED",
+      "date": "2025-02-13 09:50:45.360000+00:00"
+    }
+  ],
+  "webhookNotifications": [
+
+  ],
+  "createdAt": "2025-02-13 09:50:45.363000+00:00",
+  "updatedAt": "2025-02-13 09:50:45.363000+00:00",
+  "__v": 0,
+  "sessionUrl": "https://payments.kashier.io/session/67adc07584f10c00121f6739?mode=test"
+}

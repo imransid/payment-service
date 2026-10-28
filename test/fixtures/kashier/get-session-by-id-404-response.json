@@ -1,0 +1,10 @@
+{
+  "error": {
+    "cause": "resource not found"
+  },
+  "messages": {
+    "en": "Payment session not found",
+    "ar": "Payment session not found"
+  },
+  "status": "FAILURE"
+}
