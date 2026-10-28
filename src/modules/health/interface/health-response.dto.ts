@@ -13,3 +13,13 @@ export class HealthResponseDto {
   @ApiProperty({ example: 3600 })
   uptimeSeconds: number;
 }
+
+export class ReadinessResponseDto {
+  /** Always "ok" when the service and its database are ready. */
+  @ApiProperty({ example: 'ok', enum: ['ok'] })
+  status: 'ok';
+
+  /** Database state. */
+  @ApiProperty({ example: 'up', enum: ['up'] })
+  database: 'up';
+}

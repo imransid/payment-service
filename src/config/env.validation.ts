@@ -75,6 +75,13 @@ export class EnvironmentVariables {
   @Max(65535)
   PORT: number = 8086;
 
+  /** Postgres connection string, for example postgresql://user:pass@localhost:5434/payments. */
+  @Transform(rawValue)
+  @Matches(/^postgres(ql)?:\/\/.+/, {
+    message: 'DATABASE_URL must be a postgresql:// connection string',
+  })
+  DATABASE_URL: string;
+
   @Transform(rawValue)
   @IsIn(LOG_LEVELS)
   LOG_LEVEL: LogLevel = 'info';

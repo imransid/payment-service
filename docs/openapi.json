@@ -3,7 +3,7 @@
   "paths": {
     "/health": {
       "get": {
-        "description": "Returns ok when the service can answer requests. Used by Docker and load balancers. No API key needed.",
+        "description": "Liveness: returns ok when the process can answer requests, without touching the database. Used by the Docker healthcheck. No API key needed.",
         "operationId": "getHealth",
         "parameters": [],
         "responses": {
@@ -36,6 +36,63 @@
           }
         },
         "summary": "Check that the service is up",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "Readiness: returns ok only when the database answers. Load balancers should send traffic only when this is ok. Returns 503 when the database is down. No API key needed.",
+        "operationId": "getReadiness",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The service and its database are up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponseDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (for example the database) is down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "SERVICE_UNAVAILABLE",
+                    "message": "Service unavailable"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check that the service can reach its database",
         "tags": [
           "Health"
         ]
@@ -163,6 +220,31 @@
         "required": [
           "correlationId",
           "error"
+        ]
+      },
+      "ReadinessResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Always \"ok\" when the service and its database are ready.",
+            "enum": [
+              "ok"
+            ],
+            "type": "string",
+            "example": "ok"
+          },
+          "database": {
+            "description": "Database state.",
+            "enum": [
+              "up"
+            ],
+            "type": "string",
+            "example": "up"
+          }
+        },
+        "required": [
+          "status",
+          "database"
         ]
       }
     }

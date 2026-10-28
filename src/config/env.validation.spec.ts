@@ -1,8 +1,18 @@
 import { AppEnv, parseSwaggerServers, validateEnv } from './env.validation.js';
 
-function errorMessageOf(config: Record<string, unknown>): string {
+// The smallest valid env. Each test changes only what it is about.
+const BASE: Record<string, unknown> = {
+  APP_ENV: 'local',
+  DATABASE_URL: 'postgresql://payments:payments@localhost:5434/payments',
+};
+
+function env(overrides: Record<string, unknown> = {}) {
+  return validateEnv({ ...BASE, ...overrides });
+}
+
+function errorMessageOf(overrides: Record<string, unknown>): string {
   try {
-    validateEnv(config);
+    env(overrides);
   } catch (error) {
     return (error as Error).message;
   }
@@ -11,9 +21,7 @@ function errorMessageOf(config: Record<string, unknown>): string {
 
 describe('validateEnv', () => {
   it('accepts a minimal local env and fills in the defaults', () => {
-    const env = validateEnv({ APP_ENV: 'local' });
-
-    expect(env).toMatchObject({
+    expect(env()).toMatchObject({
       APP_ENV: AppEnv.Local,
       PORT: 8086,
       LOG_LEVEL: 'info',
@@ -24,75 +32,76 @@ describe('validateEnv', () => {
   });
 
   it('fails when APP_ENV is missing, instead of guessing local', () => {
-    expect(() => validateEnv({})).toThrow(/APP_ENV/);
+    expect(errorMessageOf({ APP_ENV: undefined })).toContain('APP_ENV');
+  });
+
+  it('requires a postgres DATABASE_URL', () => {
+    expect(errorMessageOf({ DATABASE_URL: undefined })).toContain(
+      'DATABASE_URL',
+    );
+    expect(errorMessageOf({ DATABASE_URL: 'mysql://x' })).toContain(
+      'DATABASE_URL',
+    );
   });
 
   it('treats empty values as not set', () => {
-    const env = validateEnv({ APP_ENV: 'local', PORT: '', LOG_LEVEL: '' });
+    const result = env({ PORT: '', LOG_LEVEL: '' });
 
-    expect(env.PORT).toBe(8086);
-    expect(env.LOG_LEVEL).toBe('info');
+    expect(result.PORT).toBe(8086);
+    expect(result.LOG_LEVEL).toBe('info');
   });
 
   it('parses numbers and rejects invalid ones', () => {
-    expect(validateEnv({ APP_ENV: 'local', PORT: '9000' }).PORT).toBe(9000);
-    expect(() => validateEnv({ APP_ENV: 'local', PORT: 'abc' })).toThrow(
-      /PORT/,
-    );
+    expect(env({ PORT: '9000' }).PORT).toBe(9000);
+    expect(errorMessageOf({ PORT: 'abc' })).toContain('PORT');
   });
 
   it('parses "false" as false (Boolean("false") would be true)', () => {
-    const env = validateEnv({ APP_ENV: 'local', SWAGGER_ENABLED: 'false' });
-
-    expect(env.SWAGGER_ENABLED).toBe(false);
+    expect(env({ SWAGGER_ENABLED: 'false' }).SWAGGER_ENABLED).toBe(false);
   });
 
   it('rejects booleans that are not "true" or "false"', () => {
-    expect(() =>
-      validateEnv({ APP_ENV: 'local', SWAGGER_ENABLED: 'yes' }),
-    ).toThrow(/SWAGGER_ENABLED/);
+    expect(errorMessageOf({ SWAGGER_ENABLED: 'yes' })).toContain(
+      'SWAGGER_ENABLED',
+    );
   });
 
   it('uses safe defaults in production: no Swagger, JSON logs', () => {
-    const env = validateEnv({ APP_ENV: 'production' });
+    const result = env({ APP_ENV: 'production' });
 
-    expect(env.SWAGGER_ENABLED).toBe(false);
-    expect(env.LOG_FORMAT).toBe('json');
+    expect(result.SWAGGER_ENABLED).toBe(false);
+    expect(result.LOG_FORMAT).toBe('json');
   });
 
   it('requires basic auth for Swagger outside local', () => {
-    expect(() => validateEnv({ APP_ENV: 'staging' })).toThrow(
+    expect(errorMessageOf({ APP_ENV: 'staging' })).toMatch(
       /SWAGGER_USER and SWAGGER_PASSWORD are required/,
     );
-    expect(() =>
-      validateEnv({
-        APP_ENV: 'production',
-        SWAGGER_ENABLED: 'true',
-      }),
-    ).toThrow(/SWAGGER_USER and SWAGGER_PASSWORD are required/);
+    expect(
+      errorMessageOf({ APP_ENV: 'production', SWAGGER_ENABLED: 'true' }),
+    ).toMatch(/SWAGGER_USER and SWAGGER_PASSWORD are required/);
   });
 
   it('accepts staging with Swagger credentials', () => {
-    const env = validateEnv({
+    const result = env({
       APP_ENV: 'staging',
       SWAGGER_USER: 'docs',
       SWAGGER_PASSWORD: 'a-long-password',
     });
 
-    expect(env.SWAGGER_ENABLED).toBe(true);
+    expect(result.SWAGGER_ENABLED).toBe(true);
   });
 
   it('requires SWAGGER_USER and SWAGGER_PASSWORD together', () => {
-    expect(() =>
-      validateEnv({ APP_ENV: 'local', SWAGGER_USER: 'docs' }),
-    ).toThrow(/must be set together/);
+    expect(errorMessageOf({ SWAGGER_USER: 'docs' })).toMatch(
+      /must be set together/,
+    );
   });
 
   it('never puts a secret value in the error message', () => {
     const tooShortPassword = 'pw-SECRET-1';
 
     const message = errorMessageOf({
-      APP_ENV: 'local',
       SWAGGER_USER: 'docs',
       SWAGGER_PASSWORD: tooShortPassword,
     });
@@ -102,7 +111,11 @@ describe('validateEnv', () => {
   });
 
   it('reports every problem at once', () => {
-    const message = errorMessageOf({ PORT: '0', LOG_LEVEL: 'loud' });
+    const message = errorMessageOf({
+      APP_ENV: undefined,
+      PORT: '0',
+      LOG_LEVEL: 'loud',
+    });
 
     expect(message).toContain('APP_ENV');
     expect(message).toContain('PORT');

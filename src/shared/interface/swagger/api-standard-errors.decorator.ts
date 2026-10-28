@@ -45,6 +45,17 @@ const STANDARD_ERRORS = {
     code: ErrorCode.InternalError,
     message: 'Internal server error',
   },
+  502: {
+    description:
+      'The payment gateway failed or did not answer. Safe to retry later.',
+    code: ErrorCode.ProviderUnavailable,
+    message: 'The payment gateway is not available',
+  },
+  503: {
+    description: 'A dependency (for example the database) is down.',
+    code: ErrorCode.ServiceUnavailable,
+    message: 'Service unavailable',
+  },
 } as const;
 
 export type StandardErrorStatus = Exclude<keyof typeof STANDARD_ERRORS, 500>;

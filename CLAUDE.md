@@ -27,7 +27,7 @@ Full spec, decision log and open questions: [docs/SPEC.md](docs/SPEC.md). Read i
 - NestJS 12 with ES modules: relative imports end in `.js`.
 - TypeScript 6.0 (not 7), Node 24 LTS (see `.nvmrc`).
 - Vitest for tests, oxlint for linting.
-- Prisma 7.10.1 with PostgreSQL 18. Docker Postgres listens on host port 5433.
+- Prisma 7.10.1 with PostgreSQL 18. Docker Postgres listens on host port 5434 (5433 is used by another project on this machine).
 - App port 8086.
 
 ## Project commands

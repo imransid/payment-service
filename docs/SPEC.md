@@ -333,7 +333,7 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | Node 24 LTS | Supported until April 2028. The Nest 12 CLI code generator needs Node 22.22.3+ or 24.15+. |
 | 2026-10-28 | Vitest instead of Jest | Nest 12 starter is ES modules and ships Vitest. Jest's ES module support is still experimental. |
 | 2026-10-28 | Prisma 7.10.1 (stable) | npm's `latest` tag points to 8.0.0-rc.28, a release candidate. |
-| 2026-10-28 | Docker Postgres on host port 5433 | A local Homebrew Postgres already uses 5432. |
+| 2026-10-28 | Docker Postgres on host port 5434 (was 5433) | A local Homebrew Postgres uses 5432, and another project's container (`bpos-postgres`) uses 5433. Changing our port touches nothing outside this project. |
 | 2026-10-28 | Correlation id set in middleware | Interceptors run after guards, so a 401 from a guard would have no correlation id. |
 | 2026-10-28 | PENDING -> CANCELLED allowed | Section 9 cancel endpoint accepts CREATED or PENDING payments. |
 | 2026-10-28 | New status REQUIRES_REVIEW (a status, not a flag) | Used for amount or currency mismatch and for success after cancel. Leaves review only by an admin action. |
@@ -349,6 +349,16 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | The API accepts JSON bodies only, up to `BODY_LIMIT` (default 100kb) | Server-to-server JSON API. No form or text parsers means less attack surface. |
 | 2026-10-28 | Swagger tags show in the order of section 9.1, not alphabetically | Section 9.1 lists a deliberate order; alphabetical sorting would undo it. |
 | 2026-10-28 | E2E tests load the Swagger plugin output through `PluginMetadataGenerator` | Vitest does not run the Nest compiler, so without it tests would see thinner docs than production. |
+| 2026-10-28 | Provider names are strings in the database, not an enum | Adding a gateway must not need a migration. Names are checked against the ProviderRegistry instead. |
+| 2026-10-28 | Payments, attempts, refunds and outbox events get their ids from the application | The domain needs the id before saving (outbox rows, gateway order reference). |
+| 2026-10-28 | Amounts are `number` (safe integer) in the domain and `BigInt` in the database | Safe integers reach 9 quadrillion minor units. The repository converts and checks. |
+| 2026-10-28 | Domain errors are thrown `DomainError`s with a code; no `Result` type | Simpler control flow. One table (`domain-error-status.ts`) maps codes to HTTP statuses. |
+| 2026-10-28 | `GET /health/ready` checks the database; `GET /health` does not | Liveness must not fail because the database blinked, readiness must. |
+| 2026-10-28 | Webhook dedupe key is set only after the signature is verified | Otherwise a forged event with a real transaction id could block the real one with a 409. |
+| 2026-10-28 | Attempts store the gateway's own order id (`providerOrderId`) | The Kashier docs show refunds are made against Kashier's order id. |
+| 2026-10-28 | The Postman collection is generated from `postman/build-collection.mjs` | Still hand-curated, but written as readable JavaScript instead of hand-edited JSON. |
+| 2026-10-28 | `npm run gate` runs the full quality gate | Same checks every phase, and Rafa can rerun them. |
+| 2026-10-28 | The e2e reset never grants Prisma's AI-agent consent by itself | Prisma requires the user's exact consent text. During the build run, Claude passed Rafa's instruction from the brief, scoped to the `_test` database. |
 | 2026-10-28 | In v1, resolving a review to REFUNDED only records a refund already done outside (for example in the Kashier dashboard) | The admin enters the gateway refund reference and a reason. No gateway call from this action. An admin-triggered gateway refund can be added in Phase 10 as a separate action. |
 
 ## 15. Open questions

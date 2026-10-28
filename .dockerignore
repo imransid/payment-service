@@ -12,3 +12,5 @@ docs
 *.md
 .vscode
 .idea
+src/generated
+prisma/migrations/**/*.md

@@ -7,7 +7,9 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { PinoLogger } from 'nestjs-pino';
+import { DomainError } from '../../domain/domain-error.js';
 import { type ApiErrorBody, ErrorCode } from '../errors/api-error.js';
+import { httpStatusForDomainError } from '../errors/domain-error-status.js';
 
 const CODE_BY_STATUS: Record<number, string> = {
   400: ErrorCode.BadRequest,
@@ -18,6 +20,7 @@ const CODE_BY_STATUS: Record<number, string> = {
   413: ErrorCode.PayloadTooLarge,
   422: ErrorCode.UnprocessableEntity,
   429: ErrorCode.TooManyRequests,
+  502: ErrorCode.ProviderUnavailable,
   503: ErrorCode.ServiceUnavailable,
 };
 
@@ -82,6 +85,14 @@ export function toApiError(exception: unknown): {
         code: CODE_BY_STATUS[status] ?? ErrorCode.BadRequest,
         message: messageOf(response) ?? exception.message,
       },
+    };
+  }
+
+  // Business rule violations from the domain. Their messages are written by us and safe to show.
+  if (exception instanceof DomainError) {
+    return {
+      status: httpStatusForDomainError(exception.code),
+      error: { code: exception.code, message: exception.message },
     };
   }
 

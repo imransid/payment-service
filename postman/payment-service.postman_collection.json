@@ -2,15 +2,27 @@
   "info": {
     "_postman_id": "9c8fbd08-a515-439a-9111-5232d52adfb2",
     "name": "Payment Service",
-    "description": "Curated requests for the payment service, in the order a real integration runs them.\n\nFolders follow the Swagger tags. Each request names its Swagger operationId in its description.\n\nAuth is set once: the collection sends x-api-key from {{apiKey}}, the admin folder overrides it with x-admin-key from {{adminKey}}, and public folders (Health, Webhook simulator) send no key.\n\nSee postman/README.md for setup.",
+    "description": "Curated requests for the payment service, in the order a real integration runs them.\n\nFolders follow the Swagger tags. Each request names its Swagger operationId in its description.\n\nAuth is set once: the collection sends x-api-key from {{apiKey}}, the admin folder overrides it with x-admin-key from {{adminKey}}, and public folders (Health, Webhook simulator) send no key.\n\nGenerated from postman/build-collection.mjs (npm run postman:build). See postman/README.md for setup.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
     "type": "apikey",
     "apikey": [
-      { "key": "key", "value": "x-api-key", "type": "string" },
-      { "key": "value", "value": "{{apiKey}}", "type": "string" },
-      { "key": "in", "value": "header", "type": "string" }
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
     ]
   },
   "event": [
@@ -52,25 +64,37 @@
   "item": [
     {
       "name": "00 Setup (admin)",
-      "description": "Creates a client app, its allowed return origin, a Kashier test gateway connection and the client webhook URL. Saves clientAppId, apiKey and gatewayConnectionId into the environment.\n\nRequests are added in Phase 3 and Phase 4.",
+      "description": "Creates a client app, its allowed return origin, gateway connections and the client webhook URL. Saves clientAppId, apiKey and gatewayConnectionId into the environment.\n\nRequests are added from Phase 3 on.",
       "auth": {
         "type": "apikey",
         "apikey": [
-          { "key": "key", "value": "x-admin-key", "type": "string" },
-          { "key": "value", "value": "{{adminKey}}", "type": "string" },
-          { "key": "in", "value": "header", "type": "string" }
+          {
+            "key": "key",
+            "value": "x-admin-key",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "{{adminKey}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
         ]
       },
       "item": []
     },
     {
       "name": "01 Happy path",
-      "description": "Create a payment, open checkoutUrl in the browser, pay with the Kashier test card, then get the payment and see SUCCEEDED.\n\nRequests are added in Phase 7.",
+      "description": "Create a payment, pay, then get the payment and see SUCCEEDED.\n\nRequests are added in Phase 7.",
       "item": []
     },
     {
       "name": "02 Failure and retry",
-      "description": "Create a payment, pay with a failing test expiry, retry with a new attempt, cancel.\n\nRequests are added in Phase 7.",
+      "description": "Create a payment, fail the payment, retry with a new attempt, cancel.\n\nRequests are added in Phase 7.",
       "item": []
     },
     {
@@ -81,7 +105,9 @@
     {
       "name": "04 Webhook simulator",
       "description": "Sends fake Kashier webhooks to our own endpoint, signed exactly like Kashier does (uses kashierPaymentApiKey). Valid signature, broken signature (rejected) and duplicate (409). Lets you test webhooks without ngrok.\n\nRequests are added in Phase 8.",
-      "auth": { "type": "noauth" },
+      "auth": {
+        "type": "noauth"
+      },
       "item": []
     },
     {
@@ -91,8 +117,10 @@
     },
     {
       "name": "Health",
-      "description": "Public liveness check. No API key.",
-      "auth": { "type": "noauth" },
+      "description": "Public liveness and readiness checks. No API key.",
+      "auth": {
+        "type": "noauth"
+      },
       "item": [
         {
           "name": "Get health",
@@ -102,17 +130,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status is 200', () => {",
-                  "  pm.response.to.have.status(200);",
-                  "});",
-                  "const body = pm.response.json();",
-                  "pm.test('service reports ok', () => {",
-                  "  pm.expect(body.status).to.eql('ok');",
-                  "});",
-                  "pm.test('has version and uptime', () => {",
-                  "  pm.expect(body.version).to.be.a('string');",
-                  "  pm.expect(body.uptimeSeconds).to.be.a('number');",
-                  "});"
+                  "    pm.test('status is 200', () => {",
+                  "      pm.response.to.have.status(200);",
+                  "    });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('service reports ok', () => {",
+                  "      pm.expect(body.status).to.eql('ok');",
+                  "    });",
+                  "    pm.test('has version and uptime', () => {",
+                  "      pm.expect(body.version).to.be.a('string');",
+                  "      pm.expect(body.uptimeSeconds).to.be.a('number');",
+                  "    });"
                 ]
               }
             }
@@ -122,10 +150,49 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/health",
-              "host": ["{{baseUrl}}"],
-              "path": ["health"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
             },
             "description": "operationId: getHealth\n\nReturns ok when the service can answer requests."
+          },
+          "response": []
+        },
+        {
+          "name": "Get readiness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "    pm.test('status is 200', () => {",
+                  "      pm.response.to.have.status(200);",
+                  "    });",
+                  "    pm.test('database is up', () => {",
+                  "      pm.expect(pm.response.json().database).to.eql('up');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health/ready",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "ready"
+              ]
+            },
+            "description": "operationId: getReadiness\n\nReturns ok only when the database answers."
           },
           "response": []
         }

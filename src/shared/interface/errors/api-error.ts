@@ -13,6 +13,7 @@ export const ErrorCode = {
   UnprocessableEntity: 'UNPROCESSABLE_ENTITY',
   TooManyRequests: 'TOO_MANY_REQUESTS',
   InternalError: 'INTERNAL_ERROR',
+  ProviderUnavailable: 'PROVIDER_UNAVAILABLE',
   ServiceUnavailable: 'SERVICE_UNAVAILABLE',
 } as const;
 

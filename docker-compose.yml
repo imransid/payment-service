@@ -1,10 +1,14 @@
 # Local development stack. Values come from .env (copy it from .env.example).
 #
 #   docker compose up -d                       Postgres only. Run the app with: npm run start:dev
-#   docker compose --profile app up --build    Postgres and the app, both in containers
+#   docker compose --profile app up --build    Postgres, migrations, then the app, all in containers
 #   docker compose down                        Stop everything (data is kept in the volume)
 
 name: payment-service
+
+x-container-database-url: &container-database-url
+  # Inside Docker the database host is the service name "postgres" and the port is 5432.
+  DATABASE_URL: postgresql://${POSTGRES_USER:-payments}:${POSTGRES_PASSWORD:-payments}@postgres:5432/${POSTGRES_DB:-payments}
 
 services:
   postgres:
@@ -14,8 +18,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-payments}
       POSTGRES_DB: ${POSTGRES_DB:-payments}
     ports:
-      # 127.0.0.1 keeps the database off your network. Host port 5433, because a local Postgres may use 5432.
-      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+      # 127.0.0.1 keeps the database off your network. Host port 5434, because a local Postgres may use 5432.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"
     volumes:
       # Postgres 18 images keep their data under /var/lib/postgresql.
       - postgres-data:/var/lib/postgresql
@@ -25,20 +29,34 @@ services:
       timeout: 3s
       retries: 10
 
+  # Applies pending migrations, then exits. Uses the build stage because it has the Prisma CLI.
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      target: build
+    environment:
+      <<: *container-database-url
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   app:
     # Only starts with --profile app, so daily development runs just the database.
     profiles: ["app"]
     build: .
     env_file: .env
     environment:
+      <<: *container-database-url
       # pino-pretty is a dev tool and is not in the image.
       LOG_FORMAT: json
       PORT: "8086"
     ports:
       - "127.0.0.1:${PORT:-8086}:8086"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres-data:

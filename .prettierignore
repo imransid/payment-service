@@ -1,0 +1,3 @@
+# Generated code: rewritten by `prisma generate` and the e2e test setup.
+src/generated/
+test/generated/

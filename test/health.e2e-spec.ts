@@ -3,7 +3,7 @@ import request from 'supertest';
 import { APP_VERSION } from '../src/config/app-info.js';
 import { createTestApp } from './utils/create-test-app.js';
 
-describe('GET /health', () => {
+describe('health endpoints', () => {
   let app: NestExpressApplication;
 
   beforeAll(async () => {
@@ -14,7 +14,7 @@ describe('GET /health', () => {
     await app.close();
   });
 
-  it('returns ok with the version and uptime, without an API key', async () => {
+  it('GET /health returns ok with the version and uptime, without an API key', async () => {
     const response = await request(app.getHttpServer())
       .get('/health')
       .expect(200);
@@ -24,6 +24,14 @@ describe('GET /health', () => {
       version: APP_VERSION,
       uptimeSeconds: expect.any(Number),
     });
+  });
+
+  it('GET /health/ready checks the database and returns ok', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/health/ready')
+      .expect(200);
+
+    expect(response.body).toEqual({ status: 'ok', database: 'up' });
   });
 
   it('stays outside API versioning (no /v1 prefix)', async () => {

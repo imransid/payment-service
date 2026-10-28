@@ -10,7 +10,11 @@
     "node": ">=24.15"
   },
   "scripts": {
-    "build": "nest build",
+    "postinstall": "prisma generate",
+    "build": "prisma generate && nest build",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:studio": "prisma studio",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -25,7 +29,9 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:postman": "newman run postman/payment-service.postman_collection.json -e postman/local.postman_environment.json",
     "test:postman:ci": "newman run postman/payment-service.postman_collection.json -e postman/local.postman_environment.json -r cli,junit --reporter-junit-export reports/postman-junit.xml",
-    "docs:export": "nest build && node dist/scripts/export-openapi.js"
+    "docs:export": "npm run build && node dist/scripts/export-openapi.js",
+    "postman:build": "node postman/build-collection.mjs",
+    "gate": "bash scripts/quality-gate.sh"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -33,6 +39,8 @@
     "@nestjs/core": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
     "@nestjs/swagger": "^12.0.5",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "helmet": "^8.3.0",
@@ -55,6 +63,7 @@
     "oxlint-tsgolint": "^7.0.2001",
     "pino-pretty": "^13.2.0",
     "prettier": "^3.4.2",
+    "prisma": "7.10.1",
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
     "typescript": "^6.0.2",
