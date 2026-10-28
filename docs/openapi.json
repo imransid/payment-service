@@ -1,0 +1,170 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "description": "Returns ok when the service can answer requests. Used by Docker and load balancers. No API key needed.",
+        "operationId": "getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The service is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check that the service is up",
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Payment Service API",
+    "description": "Take payments from any client app without knowing which payment gateway is used underneath.\n\n**How a payment flows**\n\n1. **Create:** your backend calls `POST /v1/payments` with an `Idempotency-Key` header and gets a `paymentId` and a `checkoutUrl`.\n2. **Checkout:** send the customer to `checkoutUrl`. They pay on the gateway's hosted page, so card data never touches your app or this service.\n3. **Confirm:** the gateway notifies this service. We check the signature and re-check the status with the gateway before marking the payment as succeeded.\n4. **Return:** the customer is sent back to your `returnUrl` with `paymentId` and `status`. Treat this as a hint only.\n5. **Trust:** confirm the final status from our signed webhook to your app, or with `GET /v1/payments/{id}`.\n\n**Auth:** client app endpoints use the `x-api-key` header, admin endpoints use `x-admin-key`. Click **Authorize** to set them.\n\n**Errors** always look like `{ \"error\": { \"code\", \"message\", \"details\" }, \"correlationId\" }`. Quote the `correlationId` when reporting a problem.",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Liveness check for Docker and load balancers. No auth."
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:8086",
+      "description": "Local"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "api-key": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "Client app API key. Issued by an admin and shown only once."
+      },
+      "admin-key": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-admin-key",
+        "description": "Admin key from the service config. Only for admin endpoints."
+      }
+    },
+    "schemas": {
+      "HealthResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Always \"ok\" when the service can answer requests.",
+            "enum": [
+              "ok"
+            ],
+            "type": "string",
+            "example": "ok"
+          },
+          "version": {
+            "type": "string",
+            "description": "Service version, from package.json.",
+            "example": "0.1.0"
+          },
+          "uptimeSeconds": {
+            "type": "number",
+            "description": "Seconds since the process started.",
+            "example": 3600
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "uptimeSeconds"
+        ]
+      },
+      "ErrorDetailDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The input field the problem is about, as a dotted path. Missing when it is not about one field.",
+            "example": "customer.email"
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong, in plain English.",
+            "example": "customer.email must be an email"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorBodyDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable, machine-readable code. Safe to branch on.",
+            "example": "VALIDATION_FAILED"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable summary. May change wording, so do not branch on it.",
+            "example": "Request validation failed"
+          },
+          "details": {
+            "description": "Extra information, for example one entry per invalid field.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetailDto"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "ErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "correlationId": {
+            "type": "string",
+            "description": "Same value as the x-correlation-id response header. Quote it when reporting a problem.",
+            "example": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorBodyDto"
+          }
+        },
+        "required": [
+          "correlationId",
+          "error"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "info": {
+    "_postman_id": "9c8fbd08-a515-439a-9111-5232d52adfb2",
+    "name": "Payment Service",
+    "description": "Curated requests for the payment service, in the order a real integration runs them.\n\nFolders follow the Swagger tags. Each request names its Swagger operationId in its description.\n\nAuth is set once: the collection sends x-api-key from {{apiKey}}, the admin folder overrides it with x-admin-key from {{adminKey}}, and public folders (Health, Webhook simulator) send no key.\n\nSee postman/README.md for setup.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "x-api-key", "type": "string" },
+      { "key": "value", "value": "{{apiKey}}", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs before every request: a fresh Idempotency-Key each time.",
+          "// The previous key is kept, so a request that tests idempotency can reuse it on purpose",
+          "// by adding this line to its own pre-request script (it runs after this one):",
+          "//   pm.environment.set('idempotencyKey', pm.environment.get('previousIdempotencyKey'));",
+          "pm.environment.set('previousIdempotencyKey', pm.environment.get('idempotencyKey') || '');",
+          "pm.environment.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs after every request: checks every endpoint gets for free.",
+          "pm.test('response has a correlation id', () => {",
+          "  pm.response.to.have.header('x-correlation-id');",
+          "});",
+          "if (pm.response.code >= 400) {",
+          "  pm.test('error uses the standard shape', () => {",
+          "    const body = pm.response.json();",
+          "    pm.expect(body.error.code).to.be.a('string');",
+          "    pm.expect(body.error.message).to.be.a('string');",
+          "    pm.expect(body.correlationId).to.eql(pm.response.headers.get('x-correlation-id'));",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Setup (admin)",
+      "description": "Creates a client app, its allowed return origin, a Kashier test gateway connection and the client webhook URL. Saves clientAppId, apiKey and gatewayConnectionId into the environment.\n\nRequests are added in Phase 3 and Phase 4.",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          { "key": "key", "value": "x-admin-key", "type": "string" },
+          { "key": "value", "value": "{{adminKey}}", "type": "string" },
+          { "key": "in", "value": "header", "type": "string" }
+        ]
+      },
+      "item": []
+    },
+    {
+      "name": "01 Happy path",
+      "description": "Create a payment, open checkoutUrl in the browser, pay with the Kashier test card, then get the payment and see SUCCEEDED.\n\nRequests are added in Phase 7.",
+      "item": []
+    },
+    {
+      "name": "02 Failure and retry",
+      "description": "Create a payment, pay with a failing test expiry, retry with a new attempt, cancel.\n\nRequests are added in Phase 7.",
+      "item": []
+    },
+    {
+      "name": "03 Refunds",
+      "description": "Full refund, partial refund, and refunding more than was paid (expects an error).\n\nRequests are added in Phase 10.",
+      "item": []
+    },
+    {
+      "name": "04 Webhook simulator",
+      "description": "Sends fake Kashier webhooks to our own endpoint, signed exactly like Kashier does (uses kashierPaymentApiKey). Valid signature, broken signature (rejected) and duplicate (409). Lets you test webhooks without ngrok.\n\nRequests are added in Phase 8.",
+      "auth": { "type": "noauth" },
+      "item": []
+    },
+    {
+      "name": "05 Security checks",
+      "description": "No API key (401), wrong API key (401), app A reading app B's payment (404), missing Idempotency-Key (400), same Idempotency-Key with a different body (422).\n\nRequests are added from Phase 3 on.",
+      "item": []
+    },
+    {
+      "name": "Health",
+      "description": "Public liveness check. No API key.",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Get health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('service reports ok', () => {",
+                  "  pm.expect(body.status).to.eql('ok');",
+                  "});",
+                  "pm.test('has version and uptime', () => {",
+                  "  pm.expect(body.version).to.be.a('string');",
+                  "  pm.expect(body.uptimeSeconds).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "operationId: getHealth\n\nReturns ok when the service can answer requests."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

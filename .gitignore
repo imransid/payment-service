@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Env files hold secrets. Only the example file is committed.
+.env
+.env.*
+!.env.example
+
+# Test, coverage and Newman reports
+coverage/
+reports/
+
+# Swagger plugin output for the e2e tests, regenerated on every run
+test/generated/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/

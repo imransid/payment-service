@@ -1,0 +1,68 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  AppEnv,
+  type EnvironmentVariables,
+  type LogFormat,
+  type LogLevel,
+  parseSwaggerServers,
+  type SwaggerServer,
+} from './env.validation.js';
+
+export interface LogConfig {
+  level: LogLevel;
+  format: LogFormat;
+}
+
+export interface SwaggerConfig {
+  enabled: boolean;
+  credentials?: { user: string; password: string };
+  servers: SwaggerServer[];
+}
+
+/**
+ * Typed, read-only view of the validated env. Inject this, never ConfigService or process.env,
+ * so every setting has one name, one type and one place where its default lives.
+ */
+@Injectable()
+export class AppConfig {
+  constructor(
+    private readonly config: ConfigService<EnvironmentVariables, true>,
+  ) {}
+
+  get env(): AppEnv {
+    return this.config.get('APP_ENV', { infer: true });
+  }
+
+  get isLocal(): boolean {
+    return this.env === AppEnv.Local;
+  }
+
+  get port(): number {
+    return this.config.get('PORT', { infer: true });
+  }
+
+  get bodyLimit(): string {
+    return this.config.get('BODY_LIMIT', { infer: true });
+  }
+
+  get log(): LogConfig {
+    return {
+      level: this.config.get('LOG_LEVEL', { infer: true }),
+      format: this.config.get('LOG_FORMAT', { infer: true }),
+    };
+  }
+
+  get swagger(): SwaggerConfig {
+    const user = this.config.get('SWAGGER_USER', { infer: true });
+    const password = this.config.get('SWAGGER_PASSWORD', { infer: true });
+    return {
+      enabled: this.config.get('SWAGGER_ENABLED', { infer: true }),
+      credentials: user && password ? { user, password } : undefined,
+      servers: parseSwaggerServers(
+        this.config.get('SWAGGER_SERVERS', { infer: true }),
+        this.port,
+      ),
+    };
+  }
+}

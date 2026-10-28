@@ -1,0 +1,44 @@
+# Local development stack. Values come from .env (copy it from .env.example).
+#
+#   docker compose up -d                       Postgres only. Run the app with: npm run start:dev
+#   docker compose --profile app up --build    Postgres and the app, both in containers
+#   docker compose down                        Stop everything (data is kept in the volume)
+
+name: payment-service
+
+services:
+  postgres:
+    image: postgres:18.6-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-payments}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-payments}
+      POSTGRES_DB: ${POSTGRES_DB:-payments}
+    ports:
+      # 127.0.0.1 keeps the database off your network. Host port 5433, because a local Postgres may use 5432.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      # Postgres 18 images keep their data under /var/lib/postgresql.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    # Only starts with --profile app, so daily development runs just the database.
+    profiles: ["app"]
+    build: .
+    env_file: .env
+    environment:
+      # pino-pretty is a dev tool and is not in the image.
+      LOG_FORMAT: json
+      PORT: "8086"
+    ports:
+      - "127.0.0.1:${PORT:-8086}:8086"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
