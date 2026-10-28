@@ -359,6 +359,15 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | The Postman collection is generated from `postman/build-collection.mjs` | Still hand-curated, but written as readable JavaScript instead of hand-edited JSON. |
 | 2026-10-28 | `npm run gate` runs the full quality gate | Same checks every phase, and Rafa can rerun them. |
 | 2026-10-28 | The e2e reset never grants Prisma's AI-agent consent by itself | Prisma requires the user's exact consent text. During the build run, Claude passed Rafa's instruction from the brief, scoped to the `_test` database. |
+| 2026-10-28 | API keys have a mode (test or live), visible in the key (`psk_test_...`) | Same model as Stripe: a test key only ever uses test gateway connections, so a test key can never charge a real card. |
+| 2026-10-28 | At most 2 usable keys per mode per client app | Enough for rotation (old and new side by side), and keys do not pile up. |
+| 2026-10-28 | Rotation = new key now, old key keeps working for `graceHours` (default 24, max 168) | Zero-downtime switch for the client app, as spec 8.1 asks. |
+| 2026-10-28 | Client apps with payments cannot be deleted, only disabled | Payments are financial records. Disabling stops all keys at once. |
+| 2026-10-28 | Optional `x-admin-actor` header names the person in the audit log | There is one shared admin key, so the audit log needs another way to say who acted. |
+| 2026-10-28 | Return origins: bare origin only, https, http only for localhost | Exact origin matching blocks open redirects, including look-alike hosts. |
+| 2026-10-28 | Extra Swagger tags: Client App, Admin: Payments, Admin: Audit Log, Testing: Fake Gateway | Needed for "who am I", review resolution, the audit log and local testing. Tags without endpoints are hidden. |
+| 2026-10-28 | `GET /v1/client-app` ("who am I") for client apps | Lets a client app check its key and settings; also gives the security checks a client endpoint before payments exist. |
+| 2026-10-28 | Admin changes and their audit entries share one transaction (`UnitOfWork`) | An action is never saved without its audit entry, and vice versa. |
 | 2026-10-28 | In v1, resolving a review to REFUNDED only records a refund already done outside (for example in the Kashier dashboard) | The admin enters the gateway refund reference and a reason. No gateway call from this action. An admin-triggered gateway refund can be added in Phase 10 as a separate action. |
 
 ## 15. Open questions

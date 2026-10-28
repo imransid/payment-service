@@ -42,6 +42,10 @@ export class AppConfig {
     return this.config.get('PORT', { infer: true });
   }
 
+  get adminKey(): string {
+    return this.config.get('ADMIN_KEY', { infer: true });
+  }
+
   get databaseUrl(): string {
     return this.config.get('DATABASE_URL', { infer: true });
   }

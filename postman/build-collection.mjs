@@ -31,6 +31,32 @@ const apiKeyAuth = (header, variable) => ({
 
 const NO_AUTH = { type: 'noauth' };
 
+/** Header auth with a literal value, for the security checks that send wrong keys on purpose. */
+const literalHeaderAuth = (header, value) => ({
+  type: 'apikey',
+  apikey: [
+    { key: 'key', value: header, type: 'string' },
+    { key: 'value', value, type: 'string' },
+    { key: 'in', value: 'header', type: 'string' },
+  ],
+});
+
+const CLIENT_AUTH = apiKeyAuth('x-api-key', 'apiKey');
+
+/** Test script lines that check the status code. */
+const expectStatus = (code) => `
+    pm.test('status is ${code}', () => {
+      pm.response.to.have.status(${code});
+    });
+`;
+
+/** Test script for an expected error: status and error code. */
+const expectError = (status, code) => `${expectStatus(status)}
+    pm.test('error code is ${code}', () => {
+      pm.expect(pm.response.json().error.code).to.eql('${code}');
+    });
+`;
+
 /**
  * One request.
  * path: '/v1/payments/{{paymentId}}' (variables allowed). query: { key: value }.
@@ -130,10 +156,176 @@ const COLLECTION_TESTS = `
 // Folders
 // ---------------------------------------------------------------------------
 
+const ADMIN_APPS = '/v1/admin/client-apps';
+const APP = `${ADMIN_APPS}/{{clientAppId}}`;
+
 const setupFolder = folder(
   '00 Setup (admin)',
-  'Creates a client app, its allowed return origin, gateway connections and the client webhook URL. Saves clientAppId, apiKey and gatewayConnectionId into the environment.\n\nRequests are added from Phase 3 on.',
-  [],
+  'Creates a client app, its allowed return origin, gateway connections and the client webhook URL. Saves clientAppId, apiKey and gatewayConnectionId into the environment.\n\nAlso walks through every client app admin action: keys (issue, rotate, revoke), return origins, rename, delete, audit log.',
+  [
+    request({
+      name: 'Create client app',
+      operationId: 'createClientApp',
+      description: 'Creates the demo app with a test API key. Saves clientAppId, apiKey and apiKeyId.',
+      method: 'POST',
+      path: ADMIN_APPS,
+      body: {
+        name: 'Postman demo app {{$timestamp}}',
+        initialApiKeyMode: 'test',
+        returnOrigins: ['https://example.com'],
+      },
+      tests: `${expectStatus(201)}
+        const body = pm.response.json();
+        pm.test('returns the full key once', () => {
+          pm.expect(body.apiKey.key).to.match(/^psk_test_/);
+          pm.expect(body.apiKey.key.startsWith(body.apiKey.prefix)).to.eql(true);
+        });
+        pm.environment.set('clientAppId', body.clientApp.id);
+        pm.environment.set('apiKey', body.apiKey.key);
+        pm.environment.set('apiKeyId', body.apiKey.id);
+      `,
+    }),
+    request({
+      name: 'Get client app',
+      operationId: 'getClientApp',
+      description: 'Keys are listed by prefix only. The full key is never shown again.',
+      path: APP,
+      tests: `${expectStatus(200)}
+        const body = pm.response.json();
+        pm.test('never shows the full key', () => {
+          pm.expect(JSON.stringify(body)).to.not.include(pm.environment.get('apiKey'));
+        });
+        pm.test('lists the key and the return origin', () => {
+          pm.expect(body.apiKeys[0].status).to.eql('active');
+          pm.expect(body.returnOrigins[0].origin).to.eql('https://example.com');
+        });
+      `,
+    }),
+    request({
+      name: 'List client apps',
+      operationId: 'listClientApps',
+      path: ADMIN_APPS,
+      query: { limit: '20', offset: '0' },
+      tests: `${expectStatus(200)}
+        pm.test('has a page of apps', () => {
+          const body = pm.response.json();
+          pm.expect(body.items).to.be.an('array');
+          pm.expect(body.total).to.be.at.least(1);
+        });
+      `,
+    }),
+    request({
+      name: 'Add return origin',
+      operationId: 'addReturnOrigin',
+      description: 'Adds http://localhost:3000 (http is allowed for localhost only). Saves returnOriginId.',
+      method: 'POST',
+      path: `${APP}/return-origins`,
+      body: { origin: 'http://localhost:3000' },
+      tests: `${expectStatus(201)}
+        pm.environment.set('returnOriginId', pm.response.json().id);
+      `,
+    }),
+    request({
+      name: 'Who am I (client API key)',
+      operationId: 'getCurrentClientApp',
+      description: 'Uses the client API key, not the admin key, to check the key works.',
+      path: '/v1/client-app',
+      auth: CLIENT_AUTH,
+      tests: `${expectStatus(200)}
+        pm.test('is the demo app', () => {
+          pm.expect(pm.response.json().id).to.eql(pm.environment.get('clientAppId'));
+        });
+      `,
+    }),
+    request({
+      name: 'Issue extra API key',
+      operationId: 'issueApiKey',
+      method: 'POST',
+      path: `${APP}/api-keys`,
+      body: { mode: 'test', label: 'postman extra' },
+      tests: `${expectStatus(201)}
+        pm.environment.set('extraApiKeyId', pm.response.json().id);
+      `,
+    }),
+    request({
+      name: 'Revoke extra API key',
+      operationId: 'revokeApiKey',
+      method: 'POST',
+      path: `${APP}/api-keys/{{extraApiKeyId}}/revoke`,
+      tests: `${expectStatus(200)}
+        pm.test('key is revoked', () => {
+          pm.expect(pm.response.json().status).to.eql('revoked');
+        });
+      `,
+    }),
+    request({
+      name: 'Rotate API key',
+      operationId: 'rotateApiKey',
+      description: 'The old key keeps working for 1 hour. Saves the new key as apiKey.',
+      method: 'POST',
+      path: `${APP}/api-keys/{{apiKeyId}}/rotate`,
+      body: { graceHours: 1 },
+      tests: `${expectStatus(201)}
+        const body = pm.response.json();
+        pm.test('old key is expiring, new key is active', () => {
+          pm.expect(body.previousApiKey.status).to.eql('expiring');
+          pm.expect(body.newApiKey.status).to.eql('active');
+        });
+        pm.environment.set('apiKey', body.newApiKey.key);
+        pm.environment.set('apiKeyId', body.newApiKey.id);
+      `,
+    }),
+    request({
+      name: 'Rename client app',
+      operationId: 'updateClientApp',
+      method: 'PATCH',
+      path: APP,
+      body: { name: 'Postman demo app' },
+      tests: `${expectStatus(200)}
+        pm.test('name changed', () => {
+          pm.expect(pm.response.json().name).to.eql('Postman demo app');
+        });
+      `,
+    }),
+    request({
+      name: 'Remove return origin',
+      operationId: 'removeReturnOrigin',
+      method: 'DELETE',
+      path: `${APP}/return-origins/{{returnOriginId}}`,
+      tests: expectStatus(204),
+    }),
+    request({
+      name: 'Create throwaway client app',
+      operationId: 'createClientApp',
+      method: 'POST',
+      path: ADMIN_APPS,
+      body: { name: 'Postman throwaway {{$timestamp}}' },
+      tests: `${expectStatus(201)}
+        pm.environment.set('throwawayClientAppId', pm.response.json().clientApp.id);
+      `,
+    }),
+    request({
+      name: 'Delete throwaway client app',
+      operationId: 'deleteClientApp',
+      description: 'Allowed because it never took a payment.',
+      method: 'DELETE',
+      path: `${ADMIN_APPS}/{{throwawayClientAppId}}`,
+      tests: expectStatus(204),
+    }),
+    request({
+      name: 'Audit log of the demo app',
+      operationId: 'listAuditLogs',
+      path: '/v1/admin/audit-logs',
+      query: { entityType: 'client_app', entityId: '{{clientAppId}}' },
+      tests: `${expectStatus(200)}
+        pm.test('has the create and rename entries', () => {
+          const actions = pm.response.json().items.map((entry) => entry.action);
+          pm.expect(actions).to.include('client_app.created');
+          pm.expect(actions).to.include('client_app.updated');
+        });
+      `,
+    }),
+  ],
   apiKeyAuth('x-admin-key', 'adminKey'),
 );
 
@@ -164,8 +356,56 @@ const webhookFolder = folder(
 
 const securityFolder = folder(
   '05 Security checks',
-  "No API key (401), wrong API key (401), app A reading app B's payment (404), missing Idempotency-Key (400), same Idempotency-Key with a different body (422).\n\nRequests are added from Phase 3 on.",
-  [],
+  "No API key (401), wrong API key (401), keys used on the wrong side (401), app A reading app B's payment (404), missing Idempotency-Key (400), same Idempotency-Key with a different body (422).",
+  [
+    request({
+      name: 'Admin endpoint without admin key',
+      operationId: 'listClientApps',
+      path: ADMIN_APPS,
+      auth: NO_AUTH,
+      tests: expectError(401, 'UNAUTHORIZED'),
+    }),
+    request({
+      name: 'Admin endpoint with wrong admin key',
+      operationId: 'listClientApps',
+      path: ADMIN_APPS,
+      auth: literalHeaderAuth('x-admin-key', 'not-the-admin-key'),
+      tests: expectError(401, 'UNAUTHORIZED'),
+    }),
+    request({
+      name: 'Admin endpoint with a client API key',
+      operationId: 'listClientApps',
+      description: 'A client API key must never open admin endpoints.',
+      path: ADMIN_APPS,
+      auth: CLIENT_AUTH,
+      tests: expectError(401, 'UNAUTHORIZED'),
+    }),
+    request({
+      name: 'Client endpoint without API key',
+      operationId: 'getCurrentClientApp',
+      path: '/v1/client-app',
+      auth: NO_AUTH,
+      tests: expectError(401, 'UNAUTHORIZED'),
+    }),
+    request({
+      name: 'Client endpoint with wrong API key',
+      operationId: 'getCurrentClientApp',
+      path: '/v1/client-app',
+      auth: literalHeaderAuth(
+        'x-api-key',
+        'psk_test_aaaaaaaaaaaa_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      ),
+      tests: expectError(401, 'UNAUTHORIZED'),
+    }),
+    request({
+      name: 'Client endpoint with the admin key',
+      operationId: 'getCurrentClientApp',
+      description: 'The admin key is not a client API key.',
+      path: '/v1/client-app',
+      auth: apiKeyAuth('x-api-key', 'adminKey'),
+      tests: expectError(401, 'UNAUTHORIZED'),
+    }),
+  ],
 );
 
 const healthFolder = folder(
@@ -240,3 +480,52 @@ const collection = {
 const outFile = new URL('./payment-service.postman_collection.json', import.meta.url);
 writeFileSync(outFile, `${JSON.stringify(collection, null, 2)}\n`);
 console.log(`Postman collection written to ${outFile.pathname}`);
+
+// Environments: every variable the scripts use, secrets typed "secret" and always empty in git.
+const SECRET_VARIABLES = [
+  'adminKey',
+  'apiKey',
+  'kashierPaymentApiKey',
+  'kashierSecretKey',
+  'kashierMerchantId',
+];
+const PLAIN_VARIABLES = [
+  'clientAppId',
+  'apiKeyId',
+  'extraApiKeyId',
+  'returnOriginId',
+  'throwawayClientAppId',
+  'gatewayConnectionId',
+  'paymentId',
+  'attemptId',
+  'refundId',
+  'idempotencyKey',
+  'previousIdempotencyKey',
+];
+
+function writeEnvironment(fileName, id, name, baseUrl) {
+  const values = [
+    { key: 'baseUrl', value: baseUrl, type: 'default', enabled: true },
+    ...SECRET_VARIABLES.map((key) => ({ key, value: '', type: 'secret', enabled: true })),
+    ...PLAIN_VARIABLES.map((key) => ({ key, value: '', type: 'default', enabled: true })),
+  ];
+  const file = new URL(`./${fileName}`, import.meta.url);
+  writeFileSync(
+    file,
+    `${JSON.stringify({ id, name, values, _postman_variable_scope: 'environment' }, null, 2)}\n`,
+  );
+  console.log(`Postman environment written to ${file.pathname}`);
+}
+
+writeEnvironment(
+  'local.postman_environment.json',
+  'a5db5366-54df-42d5-a30c-9bee4f7a2b48',
+  'Payment Service: local',
+  'http://localhost:8086',
+);
+writeEnvironment(
+  'staging.postman_environment.json',
+  '2d379b0d-2104-457b-ba9b-11deea72b82e',
+  'Payment Service: staging',
+  'https://payments.staging.example.com',
+);

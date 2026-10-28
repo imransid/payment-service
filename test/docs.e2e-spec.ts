@@ -126,6 +126,26 @@ describe('OpenAPI document (/docs-json)', () => {
     }
   });
 
+  it('uses admin-key on Admin endpoints and api-key on every other locked endpoint', () => {
+    for (const { route, operation } of listOperations(document)) {
+      if (PUBLIC_OPERATION_IDS.has(operation.operationId ?? '')) continue;
+      const schemes = (operation.security ?? []).flatMap((entry) =>
+        Object.keys(entry),
+      );
+      const expected = operation.tags?.[0]?.startsWith('Admin:')
+        ? 'admin-key'
+        : 'api-key';
+      expect(schemes, route).toEqual([expected]);
+    }
+  });
+
+  it('declares no security on public endpoints', () => {
+    for (const { route, operation } of listOperations(document)) {
+      if (!PUBLIC_OPERATION_IDS.has(operation.operationId ?? '')) continue;
+      expect(operation.security ?? [], route).toEqual([]);
+    }
+  });
+
   it('declares the api-key and admin-key security schemes', () => {
     expect(document.components?.securitySchemes).toMatchObject({
       'api-key': { type: 'apiKey', in: 'header', name: 'x-api-key' },

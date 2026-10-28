@@ -1,6 +1,152 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/v1/admin/audit-logs": {
+      "get": {
+        "description": "Every admin action, newest first: who, what, when, and the state before and after (secrets masked). Filter by entityType and entityId.",
+        "operationId": "listAuditLogs",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many items to return (1 to 200).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "example": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "How many items to skip.",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "example": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "entityType",
+            "required": false,
+            "in": "query",
+            "description": "Only entries about this kind of thing.",
+            "schema": {
+              "maxLength": 50,
+              "example": "client_app",
+              "type": "string",
+              "enum": [
+                "client_app",
+                "api_key",
+                "return_origin",
+                "gateway_connection",
+                "webhook_endpoint",
+                "payment",
+                "webhook_delivery"
+              ]
+            }
+          },
+          {
+            "name": "entityId",
+            "required": false,
+            "in": "query",
+            "description": "Only entries about this id.",
+            "schema": {
+              "maxLength": 100,
+              "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of audit entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLogListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "List audit log entries",
+        "tags": [
+          "Admin: Audit Log"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "description": "Liveness: returns ok when the process can answer requests, without touching the database. Used by the Docker healthcheck. No API key needed.",
@@ -97,6 +243,1392 @@
           "Health"
         ]
       }
+    },
+    "/v1/client-app": {
+      "get": {
+        "description": "Returns the client app behind the x-api-key, the key mode and the allowed return origins. Handy to check a key works.",
+        "operationId": "getCurrentClientApp",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The client app of this key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentClientAppDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Who am I",
+        "tags": [
+          "Client App"
+        ]
+      }
+    },
+    "/v1/admin/client-apps": {
+      "post": {
+        "description": "Creates a client app and its first API key. The full key is in this response only: store it now. Optionally lists the return origins (sites customers may be sent back to).",
+        "operationId": "createClientApp",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClientAppDto"
+              },
+              "examples": {
+                "Go Style, test key": {
+                  "value": {
+                    "name": "Go Style",
+                    "initialApiKeyMode": "test",
+                    "returnOrigins": [
+                      "https://gostyle.example.com"
+                    ]
+                  }
+                },
+                "Minimal": {
+                  "value": {
+                    "name": "Pick&Go"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created. apiKey.key is shown only this once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateClientAppResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Register a client app",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      },
+      "get": {
+        "description": "Newest first. Use limit and offset to page.",
+        "operationId": "listClientApps",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many items to return (1 to 200).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "example": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "How many items to skip.",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "example": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of client apps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAppListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "List client apps",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}": {
+      "get": {
+        "description": "The app with its API keys (prefix and status only, never the key) and its return origins.",
+        "operationId": "getClientApp",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAppDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Get a client app",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      },
+      "patch": {
+        "description": "Disabling (isActive=false) makes all of the app's API keys stop working at once, without deleting anything.",
+        "operationId": "updateClientApp",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClientAppDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAppDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Rename, disable or enable a client app",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      },
+      "delete": {
+        "description": "Deletes the app with its keys, origins and gateway connections. Refused (409) once the app has payments, because payments are financial records: disable the app instead.",
+        "operationId": "deleteClientApp",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Delete a client app that never took a payment",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/api-keys": {
+      "post": {
+        "description": "At most 2 usable keys per mode. The full key is in this response only.",
+        "operationId": "issueApiKey",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueApiKeyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Issued. key is shown only this once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedApiKeyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Issue an extra API key",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/api-keys/{apiKeyId}/rotate": {
+      "post": {
+        "description": "Issues a new key and keeps the old one working for graceHours (default 24), so the client app can switch over. Both keys work during that time.",
+        "operationId": "rotateApiKey",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "apiKeyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateApiKeyDto"
+              },
+              "examples": {
+                "Default 24 hour grace": {
+                  "value": {}
+                },
+                "Old key stops at once": {
+                  "value": {
+                    "graceHours": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Rotated. newApiKey.key is shown only this once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateApiKeyResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Rotate an API key without downtime",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/api-keys/{apiKeyId}/revoke": {
+      "post": {
+        "description": "The key stops working immediately and cannot be switched back on.",
+        "operationId": "revokeApiKey",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "apiKeyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The revoked key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Revoke an API key",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/return-origins": {
+      "post": {
+        "description": "A payment's returnUrl must start with one of these origins. This prevents open redirects. https only (http allowed for localhost).",
+        "operationId": "addReturnOrigin",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddReturnOriginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnOriginDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Allow a return origin",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/return-origins/{originId}": {
+      "delete": {
+        "description": "New payments can no longer return customers to this origin.",
+        "operationId": "removeReturnOrigin",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "originId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Remove a return origin",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
     }
   },
   "info": {
@@ -107,8 +1639,20 @@
   },
   "tags": [
     {
+      "name": "Client App",
+      "description": "Who am I: the client app behind the API key, and its settings. Auth: x-api-key."
+    },
+    {
+      "name": "Admin: Client Apps",
+      "description": "Register client apps, issue and rotate API keys, allowed return origins, webhook URLs. Auth: x-admin-key."
+    },
+    {
+      "name": "Admin: Audit Log",
+      "description": "Every admin action, with before and after (secrets masked). Auth: x-admin-key."
+    },
+    {
       "name": "Health",
-      "description": "Liveness check for Docker and load balancers. No auth."
+      "description": "Liveness and readiness checks for Docker and load balancers. No auth."
     }
   ],
   "servers": [
@@ -133,32 +1677,92 @@
       }
     },
     "schemas": {
-      "HealthResponseDto": {
+      "AuditLogEntryDto": {
         "type": "object",
         "properties": {
-          "status": {
-            "description": "Always \"ok\" when the service can answer requests.",
-            "enum": [
-              "ok"
-            ],
+          "id": {
             "type": "string",
-            "example": "ok"
+            "example": "6a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
           },
-          "version": {
+          "actor": {
             "type": "string",
-            "description": "Service version, from package.json.",
-            "example": "0.1.0"
+            "description": "\"admin\", or \"admin:<name>\" when x-admin-actor was sent.",
+            "example": "admin:rafa"
           },
-          "uptimeSeconds": {
-            "type": "number",
-            "description": "Seconds since the process started.",
-            "example": 3600
+          "action": {
+            "type": "string",
+            "description": "What happened.",
+            "example": "client_app.created"
+          },
+          "entityType": {
+            "type": "string",
+            "example": "client_app"
+          },
+          "entityId": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "before": {
+            "type": "object",
+            "description": "State before the change. Secrets are masked.",
+            "additionalProperties": true,
+            "example": {
+              "name": "Go Style"
+            }
+          },
+          "after": {
+            "type": "object",
+            "description": "State after the change. Secrets are masked.",
+            "additionalProperties": true,
+            "example": {
+              "name": "Go Style Egypt"
+            }
+          },
+          "correlationId": {
+            "type": "string",
+            "example": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
           }
         },
         "required": [
-          "status",
-          "version",
-          "uptimeSeconds"
+          "id",
+          "actor",
+          "action",
+          "entityType",
+          "createdAt"
+        ]
+      },
+      "AuditLogListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogEntryDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "example": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 50
+          },
+          "offset": {
+            "type": "number",
+            "example": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
         ]
       },
       "ErrorDetailDto": {
@@ -222,6 +1826,34 @@
           "error"
         ]
       },
+      "HealthResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Always \"ok\" when the service can answer requests.",
+            "enum": [
+              "ok"
+            ],
+            "type": "string",
+            "example": "ok"
+          },
+          "version": {
+            "type": "string",
+            "description": "Service version, from package.json.",
+            "example": "0.1.0"
+          },
+          "uptimeSeconds": {
+            "type": "number",
+            "description": "Seconds since the process started.",
+            "example": 3600
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "uptimeSeconds"
+        ]
+      },
       "ReadinessResponseDto": {
         "type": "object",
         "properties": {
@@ -245,6 +1877,473 @@
         "required": [
           "status",
           "database"
+        ]
+      },
+      "CurrentClientAppDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "name": {
+            "type": "string",
+            "example": "Go Style"
+          },
+          "mode": {
+            "description": "Mode of the API key used for this request.",
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "returnOrigins": {
+            "description": "Origins a payment's returnUrl may point to.",
+            "example": [
+              "https://gostyle.example.com"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mode",
+          "returnOrigins"
+        ]
+      },
+      "CreateClientAppDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Display name of the client app.",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Go Style"
+          },
+          "initialApiKeyMode": {
+            "description": "Mode of the first API key. A test key only ever uses test gateway connections.",
+            "default": "test",
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "returnOrigins": {
+            "description": "Sites the customer may be sent back to after checkout (origin only, https).",
+            "default": [],
+            "maxItems": 20,
+            "example": [
+              "https://gostyle.example.com"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ApiKeyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "5f0c6a8e-1b2d-4c3e-9f4a-0b1c2d3e4f5a"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Public part of the key. Safe to show; the full key is never shown again.",
+            "example": "psk_test_k3j9x0m2p7qa"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "initial"
+          },
+          "status": {
+            "description": "active, expiring (being rotated out), expired or revoked.",
+            "enum": [
+              "active",
+              "expiring",
+              "expired",
+              "revoked"
+            ],
+            "type": "string",
+            "example": "active"
+          },
+          "lastUsedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When a rotated-out key stops working.",
+            "example": null
+          },
+          "revokedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "prefix",
+          "status",
+          "createdAt"
+        ]
+      },
+      "ReturnOriginDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "7d3e2f1a-0b9c-4d8e-a7f6-5e4d3c2b1a09"
+          },
+          "origin": {
+            "type": "string",
+            "example": "https://gostyle.example.com"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "origin",
+          "createdAt"
+        ]
+      },
+      "ClientAppDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "name": {
+            "type": "string",
+            "example": "Go Style"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Disabled apps cannot use their API keys.",
+            "example": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "apiKeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKeyDto"
+            }
+          },
+          "returnOrigins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnOriginDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "apiKeys",
+          "returnOrigins"
+        ]
+      },
+      "IssuedApiKeyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "5f0c6a8e-1b2d-4c3e-9f4a-0b1c2d3e4f5a"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Public part of the key. Safe to show; the full key is never shown again.",
+            "example": "psk_test_k3j9x0m2p7qa"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "initial"
+          },
+          "status": {
+            "description": "active, expiring (being rotated out), expired or revoked.",
+            "enum": [
+              "active",
+              "expiring",
+              "expired",
+              "revoked"
+            ],
+            "type": "string",
+            "example": "active"
+          },
+          "lastUsedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When a rotated-out key stops working.",
+            "example": null
+          },
+          "revokedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "key": {
+            "type": "string",
+            "description": "The full key. Shown only in this response: store it now, it cannot be shown again.",
+            "example": "psk_test_k3j9x0m2p7qa_Q2hhbmdlTWVJbkdpdEhpc3RvcnlJc05vdEFTZWNyZXQ"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "prefix",
+          "status",
+          "createdAt",
+          "key"
+        ]
+      },
+      "CreateClientAppResponseDto": {
+        "type": "object",
+        "properties": {
+          "clientApp": {
+            "$ref": "#/components/schemas/ClientAppDto"
+          },
+          "apiKey": {
+            "description": "The first API key, with the full key shown this once.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssuedApiKeyDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clientApp",
+          "apiKey"
+        ]
+      },
+      "ClientAppSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "name": {
+            "type": "string",
+            "example": "Go Style"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Disabled apps cannot use their API keys.",
+            "example": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ClientAppListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientAppSummaryDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "example": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 50
+          },
+          "offset": {
+            "type": "number",
+            "example": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "UpdateClientAppDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "New display name.",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Go Style Egypt"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "false disables the app: all its API keys stop working at once.",
+            "example": true
+          }
+        }
+      },
+      "IssueApiKeyDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "description": "test keys only use test gateway connections, live keys only live ones.",
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "label": {
+            "type": "string",
+            "description": "A note to recognise the key later, for example where it is deployed.",
+            "maxLength": 100,
+            "example": "staging server"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "RotateApiKeyDto": {
+        "type": "object",
+        "properties": {
+          "graceHours": {
+            "type": "number",
+            "description": "How long the old key keeps working, in hours (0 to 168).",
+            "default": 24,
+            "minimum": 0,
+            "maximum": 168,
+            "example": 24
+          }
+        }
+      },
+      "RotateApiKeyResponseDto": {
+        "type": "object",
+        "properties": {
+          "newApiKey": {
+            "description": "The new key, with the full key shown this once.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssuedApiKeyDto"
+              }
+            ]
+          },
+          "previousApiKey": {
+            "description": "The old key, now \"expiring\": it keeps working until expiresAt.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApiKeyDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "newApiKey",
+          "previousApiKey"
+        ]
+      },
+      "AddReturnOriginDto": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "description": "Origin only: scheme, host and optional port. https, or http for localhost.",
+            "maxLength": 200,
+            "example": "https://gostyle.example.com"
+          }
+        },
+        "required": [
+          "origin"
         ]
       }
     }

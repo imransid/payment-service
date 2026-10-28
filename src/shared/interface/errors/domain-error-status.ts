@@ -1,10 +1,17 @@
 import { HttpStatus } from '@nestjs/common';
 
-// HTTP status for domain error codes that are not 422. The domain never knows about HTTP;
-// this table is the one place where business errors become status codes.
+// HTTP status for domain error codes that are not 422 and not *_NOT_FOUND. The domain never knows
+// about HTTP; this table is the one place where business errors become status codes.
 const STATUS_BY_CODE: Record<string, number> = {
+  // State conflicts: the request is fine, but the current state does not allow it.
   INVALID_STATUS_TRANSITION: HttpStatus.CONFLICT,
   CONCURRENT_MODIFICATION: HttpStatus.CONFLICT,
+  TOO_MANY_ACTIVE_API_KEYS: HttpStatus.CONFLICT,
+  API_KEY_ALREADY_ROTATING: HttpStatus.CONFLICT,
+  API_KEY_NOT_ACTIVE: HttpStatus.CONFLICT,
+  API_KEY_ALREADY_REVOKED: HttpStatus.CONFLICT,
+  CLIENT_APP_HAS_PAYMENTS: HttpStatus.CONFLICT,
+  RETURN_ORIGIN_ALREADY_ADDED: HttpStatus.CONFLICT,
 };
 
 /** 404 for any *_NOT_FOUND code, the table above for known codes, 422 for every other broken rule. */
@@ -12,9 +19,4 @@ export function httpStatusForDomainError(code: string): number {
   if (STATUS_BY_CODE[code] !== undefined) return STATUS_BY_CODE[code];
   if (code.endsWith('_NOT_FOUND')) return HttpStatus.NOT_FOUND;
   return HttpStatus.UNPROCESSABLE_ENTITY;
-}
-
-/** Lets modules add their own codes (called once at import time). */
-export function registerDomainErrorStatus(code: string, status: number): void {
-  STATUS_BY_CODE[code] = status;
 }

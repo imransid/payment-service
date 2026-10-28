@@ -82,6 +82,12 @@ export class EnvironmentVariables {
   })
   DATABASE_URL: string;
 
+  /** Secret for the admin endpoints (header x-admin-key). At least 32 characters. */
+  @Transform(rawValue)
+  @IsString()
+  @MinLength(32)
+  ADMIN_KEY: string;
+
   @Transform(rawValue)
   @IsIn(LOG_LEVELS)
   LOG_LEVEL: LogLevel = 'info';

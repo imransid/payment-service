@@ -64,7 +64,7 @@
   "item": [
     {
       "name": "00 Setup (admin)",
-      "description": "Creates a client app, its allowed return origin, gateway connections and the client webhook URL. Saves clientAppId, apiKey and gatewayConnectionId into the environment.\n\nRequests are added from Phase 3 on.",
+      "description": "Creates a client app, its allowed return origin, gateway connections and the client webhook URL. Saves clientAppId, apiKey and gatewayConnectionId into the environment.\n\nAlso walks through every client app admin action: keys (issue, rotate, revoke), return origins, rename, delete, audit log.",
       "auth": {
         "type": "apikey",
         "apikey": [
@@ -85,7 +85,634 @@
           }
         ]
       },
-      "item": []
+      "item": [
+        {
+          "name": "Create client app",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('returns the full key once', () => {",
+                  "      pm.expect(body.apiKey.key).to.match(/^psk_test_/);",
+                  "      pm.expect(body.apiKey.key.startsWith(body.apiKey.prefix)).to.eql(true);",
+                  "    });",
+                  "    pm.environment.set('clientAppId', body.clientApp.id);",
+                  "    pm.environment.set('apiKey', body.apiKey.key);",
+                  "    pm.environment.set('apiKeyId', body.apiKey.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman demo app {{$timestamp}}\",\n  \"initialApiKeyMode\": \"test\",\n  \"returnOrigins\": [\n    \"https://example.com\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps"
+              ]
+            },
+            "description": "operationId: createClientApp\n\nCreates the demo app with a test API key. Saves clientAppId, apiKey and apiKeyId."
+          },
+          "response": []
+        },
+        {
+          "name": "Get client app",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('never shows the full key', () => {",
+                  "      pm.expect(JSON.stringify(body)).to.not.include(pm.environment.get('apiKey'));",
+                  "    });",
+                  "    pm.test('lists the key and the return origin', () => {",
+                  "      pm.expect(body.apiKeys[0].status).to.eql('active');",
+                  "      pm.expect(body.returnOrigins[0].origin).to.eql('https://example.com');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}"
+              ]
+            },
+            "description": "operationId: getClientApp\n\nKeys are listed by prefix only. The full key is never shown again."
+          },
+          "response": []
+        },
+        {
+          "name": "List client apps",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('has a page of apps', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.items).to.be.an('array');",
+                  "      pm.expect(body.total).to.be.at.least(1);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps?limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "operationId: listClientApps"
+          },
+          "response": []
+        },
+        {
+          "name": "Add return origin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.environment.set('returnOriginId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"http://localhost:3000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/return-origins",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "return-origins"
+              ]
+            },
+            "description": "operationId: addReturnOrigin\n\nAdds http://localhost:3000 (http is allowed for localhost only). Saves returnOriginId."
+          },
+          "response": []
+        },
+        {
+          "name": "Who am I (client API key)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('is the demo app', () => {",
+                  "      pm.expect(pm.response.json().id).to.eql(pm.environment.get('clientAppId'));",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{apiKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/client-app",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "client-app"
+              ]
+            },
+            "description": "operationId: getCurrentClientApp\n\nUses the client API key, not the admin key, to check the key works."
+          },
+          "response": []
+        },
+        {
+          "name": "Issue extra API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.environment.set('extraApiKeyId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"test\",\n  \"label\": \"postman extra\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/api-keys",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "api-keys"
+              ]
+            },
+            "description": "operationId: issueApiKey"
+          },
+          "response": []
+        },
+        {
+          "name": "Revoke extra API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('key is revoked', () => {",
+                  "      pm.expect(pm.response.json().status).to.eql('revoked');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/api-keys/{{extraApiKeyId}}/revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "api-keys",
+                "{{extraApiKeyId}}",
+                "revoke"
+              ]
+            },
+            "description": "operationId: revokeApiKey"
+          },
+          "response": []
+        },
+        {
+          "name": "Rotate API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('old key is expiring, new key is active', () => {",
+                  "      pm.expect(body.previousApiKey.status).to.eql('expiring');",
+                  "      pm.expect(body.newApiKey.status).to.eql('active');",
+                  "    });",
+                  "    pm.environment.set('apiKey', body.newApiKey.key);",
+                  "    pm.environment.set('apiKeyId', body.newApiKey.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"graceHours\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/api-keys/{{apiKeyId}}/rotate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "api-keys",
+                "{{apiKeyId}}",
+                "rotate"
+              ]
+            },
+            "description": "operationId: rotateApiKey\n\nThe old key keeps working for 1 hour. Saves the new key as apiKey."
+          },
+          "response": []
+        },
+        {
+          "name": "Rename client app",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('name changed', () => {",
+                  "      pm.expect(pm.response.json().name).to.eql('Postman demo app');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman demo app\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}"
+              ]
+            },
+            "description": "operationId: updateClientApp"
+          },
+          "response": []
+        },
+        {
+          "name": "Remove return origin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204', () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/return-origins/{{returnOriginId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "return-origins",
+                "{{returnOriginId}}"
+              ]
+            },
+            "description": "operationId: removeReturnOrigin"
+          },
+          "response": []
+        },
+        {
+          "name": "Create throwaway client app",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.environment.set('throwawayClientAppId', pm.response.json().clientApp.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman throwaway {{$timestamp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps"
+              ]
+            },
+            "description": "operationId: createClientApp"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete throwaway client app",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204', () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{throwawayClientAppId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{throwawayClientAppId}}"
+              ]
+            },
+            "description": "operationId: deleteClientApp\n\nAllowed because it never took a payment."
+          },
+          "response": []
+        },
+        {
+          "name": "Audit log of the demo app",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('has the create and rename entries', () => {",
+                  "      const actions = pm.response.json().items.map((entry) => entry.action);",
+                  "      pm.expect(actions).to.include('client_app.created');",
+                  "      pm.expect(actions).to.include('client_app.updated');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/audit-logs?entityType=client_app&entityId={{clientAppId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "entityType",
+                  "value": "client_app"
+                },
+                {
+                  "key": "entityId",
+                  "value": "{{clientAppId}}"
+                }
+              ]
+            },
+            "description": "operationId: listAuditLogs"
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "01 Happy path",
@@ -112,8 +739,314 @@
     },
     {
       "name": "05 Security checks",
-      "description": "No API key (401), wrong API key (401), app A reading app B's payment (404), missing Idempotency-Key (400), same Idempotency-Key with a different body (422).\n\nRequests are added from Phase 3 on.",
-      "item": []
+      "description": "No API key (401), wrong API key (401), keys used on the wrong side (401), app A reading app B's payment (404), missing Idempotency-Key (400), same Idempotency-Key with a different body (422).",
+      "item": [
+        {
+          "name": "Admin endpoint without admin key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps"
+              ]
+            },
+            "description": "operationId: listClientApps"
+          },
+          "response": []
+        },
+        {
+          "name": "Admin endpoint with wrong admin key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-admin-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "not-the-admin-key",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps"
+              ]
+            },
+            "description": "operationId: listClientApps"
+          },
+          "response": []
+        },
+        {
+          "name": "Admin endpoint with a client API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{apiKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps"
+              ]
+            },
+            "description": "operationId: listClientApps\n\nA client API key must never open admin endpoints."
+          },
+          "response": []
+        },
+        {
+          "name": "Client endpoint without API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/client-app",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "client-app"
+              ]
+            },
+            "description": "operationId: getCurrentClientApp"
+          },
+          "response": []
+        },
+        {
+          "name": "Client endpoint with wrong API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "psk_test_aaaaaaaaaaaa_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/client-app",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "client-app"
+              ]
+            },
+            "description": "operationId: getCurrentClientApp"
+          },
+          "response": []
+        },
+        {
+          "name": "Client endpoint with the admin key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{adminKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/client-app",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "client-app"
+              ]
+            },
+            "description": "operationId: getCurrentClientApp\n\nThe admin key is not a client API key."
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "Health",

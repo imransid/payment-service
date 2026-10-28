@@ -29,9 +29,9 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | Phase | Title | Status | Commit |
 |-------|-------|--------|--------|
 | 1 | Project setup | done | 9e01bfb |
-| 2 | Prisma schema and shared kernel | done | see git log |
-| 3 | Client apps, API keys, admin key, audit | in progress | |
-| 4 | Encryption, gateway connections, registry, selector | todo | |
+| 2 | Prisma schema and shared kernel | done | 87c928e |
+| 3 | Client apps, API keys, admin key, audit | done | see git log |
+| 4 | Encryption, gateway connections, registry, selector | in progress | |
 | 5 | Payment domain | todo | |
 | 6 | Kashier adapter | todo | |
 | 7 | Create payment, idempotency, return URL | todo | |
@@ -60,4 +60,4 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-Phase 3: client apps (CRUD, disable instead of delete when payments exist), API keys (mode test or live, hash plus prefix, shown once, max 2 active, rotate and revoke), admin key guard (ADMIN_KEY env, x-admin-actor optional), API key guard, allowed return origins, audit log, Swagger, Postman "00 Setup" and "05 Security checks".
+Phase 4: EncryptionService (AES-256-GCM, KeyProvider interface, ENCRYPTION_KEY env, AAD bound to the record id), gateway connection CRUD under /v1/admin/client-apps/:id/gateway-connections (credentials never returned), PaymentProviderPort and ProviderRegistry (Kashier adapter skeleton with credentials validation, FakePaymentProvider behind FAKE_PROVIDER_ENABLED, never in production), GatewaySelector (requested provider, mode of the API key, currency, priority, fallback, supportsConnectedAccounts), Postman setup requests for connections.

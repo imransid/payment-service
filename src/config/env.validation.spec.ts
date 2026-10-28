@@ -4,6 +4,7 @@ import { AppEnv, parseSwaggerServers, validateEnv } from './env.validation.js';
 const BASE: Record<string, unknown> = {
   APP_ENV: 'local',
   DATABASE_URL: 'postgresql://payments:payments@localhost:5434/payments',
+  ADMIN_KEY: 'test-admin-key-0123456789abcdefghijklmnop',
 };
 
 function env(overrides: Record<string, unknown> = {}) {

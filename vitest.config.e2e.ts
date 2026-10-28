@@ -27,6 +27,7 @@ export default defineConfig({
       APP_ENV: 'local',
       PORT: '8086',
       DATABASE_URL: databaseUrl,
+      ADMIN_KEY: 'e2e-admin-key-0123456789abcdefghijklmnopqrstuv',
       LOG_LEVEL: 'silent',
       LOG_FORMAT: 'json',
       BODY_LIMIT: '100kb',
