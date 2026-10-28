@@ -13,6 +13,7 @@ const PUBLIC_OPERATION_IDS = new Set([
   'showFakeCheckout',
   'payFakeCheckout',
   'completeFakeCheckout',
+  'receiveProviderWebhook',
 ]);
 
 const HTTP_METHODS = [

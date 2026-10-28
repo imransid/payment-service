@@ -394,6 +394,11 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | Checkout return answers 303 to the stored returnUrl with paymentId and status, even if the gateway check fails | The customer always gets back to the client app; webhooks and reconciliation catch up. |
 | 2026-10-28 | Interactive transactions: maxWait 10 s, timeout 30 s | Prisma's defaults (2 s, 5 s) produced errors under load. |
 | 2026-10-28 | Postman folders 02 and 03 always use the fake gateway | They need a decline or a payment on demand; the real Kashier decline is a manual test in docs/TESTING.md. |
+| 2026-10-28 | Webhook dedupe key (`provider:transactionId:status`) is claimed only when the event was verified and handled | A forged event cannot block the real one, and a delivery that failed halfway is processed again when the gateway retries. |
+| 2026-10-28 | When the second check (gateway status API) fails, the webhook gets 503 and the event is FAILED | Not acknowledged, so the gateway retries; reconciliation also catches up. |
+| 2026-10-28 | Webhooks for an unknown order, or for an attempt of another connection, are acknowledged (200) and ignored | Nothing to do, and the gateway should stop retrying. A connection's key can only affect its own attempts. |
+| 2026-10-28 | Refund webhooks are stored and acknowledged but do not change refunds | Refund results come from the refund API answer (Phase 10). |
+| 2026-10-28 | Kashier signing of non-string values: numbers and booleans as String(value), objects as JSON | Not documented for decimals or nested values; the documented example (integer amount) matches. |
 | 2026-10-28 | In v1, resolving a review to REFUNDED only records a refund already done outside (for example in the Kashier dashboard) | The admin enters the gateway refund reference and a reason. No gateway call from this action. An admin-triggered gateway refund can be added in Phase 10 as a separate action. |
 
 ## 15. Open questions

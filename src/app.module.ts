@@ -7,6 +7,7 @@ import { ClientAppsModule } from './modules/client-apps/client-apps.module.js';
 import { GatewaysModule } from './modules/gateways/gateways.module.js';
 import { FakeGatewayModule } from './modules/gateways/providers/fake/fake-gateway.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
+import { ProviderWebhooksModule } from './modules/provider-webhooks/provider-webhooks.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { AppLoggerModule } from './shared/infrastructure/logger/logger.module.js';
 import { CoreModule } from './shared/infrastructure/core.module.js';
@@ -23,6 +24,7 @@ import { createValidationPipe } from './shared/interface/validation/create-valid
     ClientAppsModule,
     GatewaysModule,
     PaymentsModule,
+    ProviderWebhooksModule,
     // The fake gateway's routes exist only where FAKE_PROVIDER_ENABLED=true (env validation
     // resolves the default and refuses true in production).
     ConditionalModule.registerWhen(

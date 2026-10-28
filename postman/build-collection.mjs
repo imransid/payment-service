@@ -461,6 +461,10 @@ const SAVE_PAYMENT = `
     const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');
     if (pending) {
       pm.environment.set('attemptId', pending.id);
+      if (pending.provider === 'kashier') {
+        // The webhook simulator targets this real Kashier attempt.
+        pm.environment.set('kashierOrderReference', pending.id);
+      }
       pm.environment.set('checkoutUrl', pending.checkoutUrl);
       if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {
         pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);
@@ -680,10 +684,81 @@ const refundsFolder = folder(
   [],
 );
 
+const BUILD_KASHIER_WEBHOOK = `
+    // Builds and signs a webhook exactly like Kashier (docs: Webhooks, "How the signature is computed").
+    const env = pm.environment;
+    // Not "data": that name is taken by a Postman sandbox global (iteration data).
+    const fields = {
+      amount: 100,
+      channel: 'online | e-commerce',
+      currency: 'EGP',
+      kashierOrderId: pm.variables.replaceIn('{{$guid}}'),
+      // A real Kashier attempt if "01 Happy path" ran with paymentProvider = kashier, else an unknown order.
+      merchantOrderId: env.get('kashierOrderReference') || 'postman-unknown-' + pm.variables.replaceIn('{{$guid}}'),
+      method: 'card',
+      orderReference: 'TEST-ORD-POSTMAN',
+      status: 'SUCCESS',
+      transactionId: 'TX-' + pm.variables.replaceIn('{{$guid}}'),
+      transactionResponseCode: '00',
+    };
+    fields.signatureKeys = Object.keys(fields);
+    // 1. sort the keys, 2. URL-encode only the values (strict, like the query-string package),
+    // 3. join key=value with &, 4. HMAC-SHA256 with the Payment API Key, hex.
+    const strictEncode = (value) =>
+      encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+    const payload = fields.signatureKeys
+      .slice()
+      .sort()
+      .map((key) => key + '=' + strictEncode(String(fields[key])))
+      .join('&');
+    const signature = CryptoJS.HmacSHA256(payload, env.get('kashierPaymentApiKey')).toString(CryptoJS.enc.Hex);
+    env.set('webhookBody', JSON.stringify({ event: 'pay', data: fields }));
+    env.set('webhookSignature', signature);
+`;
+
 const webhookFolder = folder(
   '04 Webhook simulator',
-  'Sends fake Kashier webhooks to our own endpoint, signed exactly like Kashier does (uses kashierPaymentApiKey). Valid signature, broken signature (rejected) and duplicate (409). Lets you test webhooks without ngrok.\n\nRequests are added in Phase 8.',
-  [],
+  'Sends fake Kashier webhooks to our own endpoint, signed exactly like Kashier does with kashierPaymentApiKey (the Payment API Key of the Kashier connection from 00 Setup). Valid signature (200), the same event again (409), broken signature (401). Lets you test webhooks without ngrok. If 01 Happy path ran with paymentProvider = kashier, the webhook targets that real attempt, and the service double checks with Kashier before changing anything.',
+  [
+    request({
+      name: 'Kashier webhook with a valid signature',
+      operationId: 'receiveProviderWebhook',
+      method: 'POST',
+      path: '/v1/webhooks/kashier/{{kashierConnectionId}}',
+      headers: { 'x-kashier-signature': '{{webhookSignature}}' },
+      prerequest: BUILD_KASHIER_WEBHOOK,
+      body: '{{webhookBody}}',
+      tests: `${expectStatus(200)}
+        pm.test('no response body (Kashier discards it)', () => {
+          pm.expect(pm.response.text()).to.eql('');
+        });
+      `,
+    }),
+    request({
+      name: 'Same webhook again (duplicate)',
+      operationId: 'receiveProviderWebhook',
+      description: 'Same transactionId and status: already handled, so 409 (Kashier treats 409 as acknowledged).',
+      method: 'POST',
+      path: '/v1/webhooks/kashier/{{kashierConnectionId}}',
+      headers: { 'x-kashier-signature': '{{webhookSignature}}' },
+      body: '{{webhookBody}}',
+      tests: expectError(409, 'WEBHOOK_ALREADY_PROCESSED'),
+    }),
+    request({
+      name: 'Webhook with a broken signature',
+      operationId: 'receiveProviderWebhook',
+      description: 'A changed signature must be rejected and change nothing.',
+      method: 'POST',
+      path: '/v1/webhooks/kashier/{{kashierConnectionId}}',
+      headers: { 'x-kashier-signature': '{{brokenSignature}}' },
+      prerequest: `${BUILD_KASHIER_WEBHOOK}
+        const good = pm.environment.get('webhookSignature');
+        pm.environment.set('brokenSignature', (good[0] === 'a' ? 'b' : 'a') + good.slice(1));
+      `,
+      body: '{{webhookBody}}',
+      tests: expectError(401, 'INVALID_WEBHOOK_SIGNATURE'),
+    }),
+  ],
   NO_AUTH,
 );
 
@@ -919,6 +994,10 @@ const PLAIN_VARIABLES = [
   ['attemptId', ''],
   ['checkoutUrl', ''],
   ['fakeSessionId', ''],
+  ['kashierOrderReference', ''],
+  ['webhookBody', ''],
+  ['webhookSignature', ''],
+  ['brokenSignature', ''],
   ['refundId', ''],
   ['idempotencyKey', ''],
   ['previousIdempotencyKey', ''],

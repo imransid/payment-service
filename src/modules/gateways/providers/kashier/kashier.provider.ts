@@ -27,6 +27,11 @@ import {
   validateKashierCredentials,
 } from './kashier-credentials.js';
 import { mapKashierSessionStatus } from './kashier-status.js';
+import {
+  KASHIER_SIGNATURE_HEADER,
+  parseKashierWebhook,
+  verifyKashierSignature,
+} from './kashier-webhook.js';
 
 // Hosts from https://developers.kashier.io/docs/get-started/going-live:
 // "Dashboard / management API (sessions, ...) | test-api.kashier.io | api.kashier.io".
@@ -144,6 +149,9 @@ export class KashierPaymentProvider implements PaymentProviderPort {
         method: 'GET',
         url: `${this.baseUrls[input.mode]}/v3/payment/sessions/${encodeURIComponent(input.sessionId)}/payment`,
         headers: authHeaders(creds, false),
+        // Webhooks wait for this check and Kashier gives up after 30 s: at most 2 tries of 8 s.
+        timeoutMs: 8_000,
+        retries: 1,
       },
       'read the payment session',
     );
@@ -183,17 +191,21 @@ export class KashierPaymentProvider implements PaymentProviderPort {
     );
   }
 
-  // Implemented in Phase 8 (webhooks).
+  /** HMAC-SHA256 of the signed fields with the Payment API Key, against x-kashier-signature. */
   verifyWebhook(
-    _rawBody: Buffer,
-    _headers: WebhookHeaders,
-    _credentials: DecryptedCredentials,
+    rawBody: Buffer,
+    headers: WebhookHeaders,
+    credentials: DecryptedCredentials,
   ): boolean {
-    return false;
+    return verifyKashierSignature(
+      rawBody,
+      headers[KASHIER_SIGNATURE_HEADER],
+      kashierCredentials(credentials).apiKey,
+    );
   }
 
-  parseWebhook(_body: unknown): NormalizedProviderEvent {
-    throw new ProviderRequestError(this.name, 'Not implemented yet', false);
+  parseWebhook(body: unknown): NormalizedProviderEvent {
+    return parseKashierWebhook(body);
   }
 
   /** Sends the request and turns every failure into a ProviderRequestError with "retryable" set. */

@@ -1135,6 +1135,10 @@
                   "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
                   "if (pending) {",
                   "  pm.environment.set('attemptId', pending.id);",
+                  "  if (pending.provider === 'kashier') {",
+                  "    // The webhook simulator targets this real Kashier attempt.",
+                  "    pm.environment.set('kashierOrderReference', pending.id);",
+                  "  }",
                   "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
                   "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
                   "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
@@ -1530,6 +1534,10 @@
                   "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
                   "if (pending) {",
                   "  pm.environment.set('attemptId', pending.id);",
+                  "  if (pending.provider === 'kashier') {",
+                  "    // The webhook simulator targets this real Kashier attempt.",
+                  "    pm.environment.set('kashierOrderReference', pending.id);",
+                  "  }",
                   "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
                   "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
                   "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
@@ -1695,6 +1703,10 @@
                   "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
                   "if (pending) {",
                   "  pm.environment.set('attemptId', pending.id);",
+                  "  if (pending.provider === 'kashier') {",
+                  "    // The webhook simulator targets this real Kashier attempt.",
+                  "    pm.environment.set('kashierOrderReference', pending.id);",
+                  "  }",
                   "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
                   "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
                   "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
@@ -1822,11 +1834,257 @@
     },
     {
       "name": "04 Webhook simulator",
-      "description": "Sends fake Kashier webhooks to our own endpoint, signed exactly like Kashier does (uses kashierPaymentApiKey). Valid signature, broken signature (rejected) and duplicate (409). Lets you test webhooks without ngrok.\n\nRequests are added in Phase 8.",
+      "description": "Sends fake Kashier webhooks to our own endpoint, signed exactly like Kashier does with kashierPaymentApiKey (the Payment API Key of the Kashier connection from 00 Setup). Valid signature (200), the same event again (409), broken signature (401). Lets you test webhooks without ngrok. If 01 Happy path ran with paymentProvider = kashier, the webhook targets that real attempt, and the service double checks with Kashier before changing anything.",
       "auth": {
         "type": "noauth"
       },
-      "item": []
+      "item": [
+        {
+          "name": "Kashier webhook with a valid signature",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Builds and signs a webhook exactly like Kashier (docs: Webhooks, \"How the signature is computed\").",
+                  "const env = pm.environment;",
+                  "// Not \"data\": that name is taken by a Postman sandbox global (iteration data).",
+                  "const fields = {",
+                  "  amount: 100,",
+                  "  channel: 'online | e-commerce',",
+                  "  currency: 'EGP',",
+                  "  kashierOrderId: pm.variables.replaceIn('{{$guid}}'),",
+                  "  // A real Kashier attempt if \"01 Happy path\" ran with paymentProvider = kashier, else an unknown order.",
+                  "  merchantOrderId: env.get('kashierOrderReference') || 'postman-unknown-' + pm.variables.replaceIn('{{$guid}}'),",
+                  "  method: 'card',",
+                  "  orderReference: 'TEST-ORD-POSTMAN',",
+                  "  status: 'SUCCESS',",
+                  "  transactionId: 'TX-' + pm.variables.replaceIn('{{$guid}}'),",
+                  "  transactionResponseCode: '00',",
+                  "};",
+                  "fields.signatureKeys = Object.keys(fields);",
+                  "// 1. sort the keys, 2. URL-encode only the values (strict, like the query-string package),",
+                  "// 3. join key=value with &, 4. HMAC-SHA256 with the Payment API Key, hex.",
+                  "const strictEncode = (value) =>",
+                  "  encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());",
+                  "const payload = fields.signatureKeys",
+                  "  .slice()",
+                  "  .sort()",
+                  "  .map((key) => key + '=' + strictEncode(String(fields[key])))",
+                  "  .join('&');",
+                  "const signature = CryptoJS.HmacSHA256(payload, env.get('kashierPaymentApiKey')).toString(CryptoJS.enc.Hex);",
+                  "env.set('webhookBody', JSON.stringify({ event: 'pay', data: fields }));",
+                  "env.set('webhookSignature', signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('no response body (Kashier discards it)', () => {",
+                  "      pm.expect(pm.response.text()).to.eql('');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-kashier-signature",
+                "value": "{{webhookSignature}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/webhooks/kashier/{{kashierConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "kashier",
+                "{{kashierConnectionId}}"
+              ]
+            },
+            "description": "operationId: receiveProviderWebhook"
+          },
+          "response": []
+        },
+        {
+          "name": "Same webhook again (duplicate)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test('error code is WEBHOOK_ALREADY_PROCESSED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('WEBHOOK_ALREADY_PROCESSED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-kashier-signature",
+                "value": "{{webhookSignature}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/webhooks/kashier/{{kashierConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "kashier",
+                "{{kashierConnectionId}}"
+              ]
+            },
+            "description": "operationId: receiveProviderWebhook\n\nSame transactionId and status: already handled, so 409 (Kashier treats 409 as acknowledged)."
+          },
+          "response": []
+        },
+        {
+          "name": "Webhook with a broken signature",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Builds and signs a webhook exactly like Kashier (docs: Webhooks, \"How the signature is computed\").",
+                  "const env = pm.environment;",
+                  "// Not \"data\": that name is taken by a Postman sandbox global (iteration data).",
+                  "const fields = {",
+                  "  amount: 100,",
+                  "  channel: 'online | e-commerce',",
+                  "  currency: 'EGP',",
+                  "  kashierOrderId: pm.variables.replaceIn('{{$guid}}'),",
+                  "  // A real Kashier attempt if \"01 Happy path\" ran with paymentProvider = kashier, else an unknown order.",
+                  "  merchantOrderId: env.get('kashierOrderReference') || 'postman-unknown-' + pm.variables.replaceIn('{{$guid}}'),",
+                  "  method: 'card',",
+                  "  orderReference: 'TEST-ORD-POSTMAN',",
+                  "  status: 'SUCCESS',",
+                  "  transactionId: 'TX-' + pm.variables.replaceIn('{{$guid}}'),",
+                  "  transactionResponseCode: '00',",
+                  "};",
+                  "fields.signatureKeys = Object.keys(fields);",
+                  "// 1. sort the keys, 2. URL-encode only the values (strict, like the query-string package),",
+                  "// 3. join key=value with &, 4. HMAC-SHA256 with the Payment API Key, hex.",
+                  "const strictEncode = (value) =>",
+                  "  encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());",
+                  "const payload = fields.signatureKeys",
+                  "  .slice()",
+                  "  .sort()",
+                  "  .map((key) => key + '=' + strictEncode(String(fields[key])))",
+                  "  .join('&');",
+                  "const signature = CryptoJS.HmacSHA256(payload, env.get('kashierPaymentApiKey')).toString(CryptoJS.enc.Hex);",
+                  "env.set('webhookBody', JSON.stringify({ event: 'pay', data: fields }));",
+                  "env.set('webhookSignature', signature);",
+                  "",
+                  "    const good = pm.environment.get('webhookSignature');",
+                  "    pm.environment.set('brokenSignature', (good[0] === 'a' ? 'b' : 'a') + good.slice(1));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('error code is INVALID_WEBHOOK_SIGNATURE', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_WEBHOOK_SIGNATURE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-kashier-signature",
+                "value": "{{brokenSignature}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/webhooks/kashier/{{kashierConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "kashier",
+                "{{kashierConnectionId}}"
+              ]
+            },
+            "description": "operationId: receiveProviderWebhook\n\nA changed signature must be rejected and change nothing."
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "05 Security checks",
@@ -2224,6 +2482,10 @@
                   "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
                   "if (pending) {",
                   "  pm.environment.set('attemptId', pending.id);",
+                  "  if (pending.provider === 'kashier') {",
+                  "    // The webhook simulator targets this real Kashier attempt.",
+                  "    pm.environment.set('kashierOrderReference', pending.id);",
+                  "  }",
                   "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
                   "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
                   "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",

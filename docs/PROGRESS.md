@@ -34,9 +34,9 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 4 | Encryption, gateway connections, registry, selector | done | c69fe94 |
 | 5 | Payment domain | done | 8e62b20 |
 | 6 | Kashier adapter | done | 429f981 |
-| 7 | Create payment, idempotency, return URL | done | see git log |
-| 8 | Inbound webhooks | in progress | |
-| 9 | Outbox and outbound webhooks | todo | |
+| 7 | Create payment, idempotency, return URL | done | a9a91f1 |
+| 8 | Inbound webhooks | done | see git log |
+| 9 | Outbox and outbound webhooks | in progress | |
 | 10 | Refunds | todo | |
 | 11 | Reconciliation and cleanup jobs | todo | |
 | 12 | Hardening | todo | |
@@ -59,4 +59,4 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-Phase 8: inbound webhooks. Kashier verifyWebhook (sorted data.signatureKeys, strict RFC 3986 value encoding, HMAC-SHA256 with the Payment API Key, timing-safe compare with x-kashier-signature; unit test with the documented vector key 11111) and parseWebhook ({event, data}; outcome from data.status only; dedupe key kashier:transactionId:status; orderReference = data.merchantOrderId). POST /v1/webhooks/:provider/:connectionId (public): store raw event first, verify, set dedupe key (409 on duplicate), match attempt by merchantOrderId, second check with PaymentStatusSync.syncAttempt, 200 with no body; 401 on bad signature. Postman 04 Webhook simulator (CryptoJS signature in pre-request; valid, broken, duplicate). Research report section f (lines 343-408).
+Phase 9: notifications module. Client webhook endpoint admin (PUT url, signing secret shown once, rotate secret, GET, disable) stored encrypted with aad client-webhook-endpoint:<id>. Outbox relay (job class with runOnce, scheduled with @nestjs/schedule Interval, JOBS_ENABLED flag off in e2e): claim due PENDING rows with FOR UPDATE SKIP LOCKED and a lease (nextAttemptAt += lease), POST {id,type,createdAt,data} signed HMAC-SHA256 over `${timestamp}.${body}` with headers x-payment-signature (v1=hex), x-payment-timestamp, x-payment-event-id; record WebhookDelivery; backoff 30s*2^n capped 1h with max attempts OUTBOX_MAX_ATTEMPTS (default 8) then FAILED; no endpoint means SKIPPED. Admin: list deliveries/events, get one, resend now. Testing webhook receiver (fake module, local only) that verifies signatures so Postman can check deliveries.

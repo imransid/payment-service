@@ -20,6 +20,10 @@ const STATUS_BY_CODE: Record<string, number> = {
   PAYMENT_NOT_RETRYABLE: HttpStatus.CONFLICT,
   // The gateway did not create a checkout (the payment was still saved).
   PROVIDER_UNAVAILABLE: HttpStatus.BAD_GATEWAY,
+  // Inbound webhooks.
+  INVALID_WEBHOOK_SIGNATURE: HttpStatus.UNAUTHORIZED,
+  INVALID_WEBHOOK_PAYLOAD: HttpStatus.BAD_REQUEST,
+  WEBHOOK_CONFIRMATION_FAILED: HttpStatus.SERVICE_UNAVAILABLE,
 };
 
 /** 404 for any *_NOT_FOUND code, the table above for known codes, 422 for every other broken rule. */
