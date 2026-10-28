@@ -17,6 +17,9 @@ const STATUS_BY_CODE: Record<string, number> = {
   ATTEMPT_ALREADY_PENDING: HttpStatus.CONFLICT,
   PAYMENT_NOT_REFUNDABLE: HttpStatus.CONFLICT,
   PAYMENT_NOT_IN_REVIEW: HttpStatus.CONFLICT,
+  PAYMENT_NOT_RETRYABLE: HttpStatus.CONFLICT,
+  // The gateway did not create a checkout (the payment was still saved).
+  PROVIDER_UNAVAILABLE: HttpStatus.BAD_GATEWAY,
 };
 
 /** 404 for any *_NOT_FOUND code, the table above for known codes, 422 for every other broken rule. */

@@ -74,6 +74,7 @@ function request({
   auth,
   prerequest,
   tests,
+  followRedirects = true,
 }) {
   const queryList = Object.entries(query ?? {}).map(([key, value]) => ({ key, value }));
   const queryString = queryList.length
@@ -92,6 +93,7 @@ function request({
   return {
     name,
     event: events,
+    ...(followRedirects ? {} : { protocolProfileBehavior: { followRedirects: false } }),
     request: {
       ...(auth ? { auth } : {}),
       method,
@@ -443,16 +445,233 @@ const setupFolder = folder(
   apiKeyAuth('x-admin-key', 'adminKey'),
 );
 
+const IDEMPOTENCY = { 'Idempotency-Key': '{{idempotencyKey}}' };
+const ONLY_WITH_FAKE = `
+    if (pm.environment.get('paymentProvider') !== 'fake') {
+      console.log('Skipped: only for paymentProvider = fake. With kashier, pay in the browser instead.');
+      pm.execution.skipRequest();
+    }
+`;
+
+/** Saves the ids of a payment response (create returns { payment }, the rest return the payment). */
+const SAVE_PAYMENT = `
+    const json = pm.response.json();
+    const payment = json.payment || json;
+    pm.environment.set('paymentId', payment.id);
+    const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');
+    if (pending) {
+      pm.environment.set('attemptId', pending.id);
+      pm.environment.set('checkoutUrl', pending.checkoutUrl);
+      if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {
+        pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);
+      }
+    }
+`;
+
+const paymentRequestBody = (description, provider) => ({
+  externalOrderId: '{{externalOrderId}}',
+  amount: 10000,
+  currency: 'EGP',
+  customer: { email: 'customer@example.com', reference: 'postman-customer' },
+  description,
+  metadata: { source: 'postman' },
+  returnUrl: 'https://example.com/orders/done',
+  provider,
+  language: 'en',
+});
+
+const NEW_ORDER_ID = `
+    pm.environment.set('externalOrderId', 'postman-' + Date.now());
+`;
+
 const happyPathFolder = folder(
   '01 Happy path',
-  'Create a payment, pay, then get the payment and see SUCCEEDED.\n\nRequests are added in Phase 7.',
-  [],
+  'Create a payment, pay, then get the payment and see SUCCEEDED.\n\nWith paymentProvider = fake (default) everything runs automatically. With paymentProvider = kashier: run "Create payment", open checkoutUrl in the browser, pay with the Kashier test card, then run "Get payment after paying".',
+  [
+    request({
+      name: 'Create payment',
+      operationId: 'createPayment',
+      description: 'Saves paymentId, attemptId and checkoutUrl. Open checkoutUrl in the browser to pay (Kashier).',
+      method: 'POST',
+      path: '/v1/payments',
+      headers: IDEMPOTENCY,
+      prerequest: NEW_ORDER_ID,
+      body: paymentRequestBody('Postman happy path', '{{paymentProvider}}'),
+      tests: `${expectStatus(201)}
+        const body = pm.response.json();
+        pm.test('is pending with a checkout URL', () => {
+          pm.expect(body.status).to.eql('PENDING');
+          pm.expect(body.checkoutUrl).to.be.a('string');
+        });
+        ${SAVE_PAYMENT}
+      `,
+    }),
+    request({
+      name: 'Replay create payment (same Idempotency-Key)',
+      operationId: 'createPayment',
+      description: 'Same key, same body: the first response comes back, no second payment.',
+      method: 'POST',
+      path: '/v1/payments',
+      headers: IDEMPOTENCY,
+      prerequest: `
+        pm.environment.set('idempotencyKey', pm.environment.get('previousIdempotencyKey'));
+      `,
+      body: paymentRequestBody('Postman happy path', '{{paymentProvider}}'),
+      tests: `${expectStatus(201)}
+        pm.test('is a replay of the same payment', () => {
+          pm.expect(pm.response.headers.get('idempotent-replayed')).to.eql('true');
+          pm.expect(pm.response.json().paymentId).to.eql(pm.environment.get('paymentId'));
+        });
+      `,
+    }),
+    request({
+      name: 'Get payment',
+      operationId: 'getPayment',
+      path: '/v1/payments/{{paymentId}}',
+      tests: `${expectStatus(200)}
+        pm.test('has one attempt and nothing refunded', () => {
+          const body = pm.response.json();
+          pm.expect(body.attempts.length).to.be.at.least(1);
+          pm.expect(body.refundedAmount).to.eql(0);
+        });
+      `,
+    }),
+    request({
+      name: 'Find payment by externalOrderId',
+      operationId: 'findPaymentByExternalOrderId',
+      path: '/v1/payments',
+      query: { externalOrderId: '{{externalOrderId}}' },
+      tests: `${expectStatus(200)}
+        pm.test('is the same payment', () => {
+          pm.expect(pm.response.json().id).to.eql(pm.environment.get('paymentId'));
+        });
+      `,
+    }),
+    request({
+      name: 'Pay at the fake gateway',
+      operationId: 'completeFakeCheckout',
+      description: 'Plays the customer clicking Pay (fake gateway only).',
+      method: 'POST',
+      path: '/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete',
+      auth: NO_AUTH,
+      prerequest: ONLY_WITH_FAKE,
+      body: { outcome: 'success' },
+      tests: `${expectStatus(200)}
+        pm.test('fake session succeeded', () => {
+          pm.expect(pm.response.json().status).to.eql('SUCCEEDED');
+        });
+      `,
+    }),
+    request({
+      name: 'Customer returns from checkout',
+      operationId: 'handleCheckoutReturn',
+      description: 'What the browser does after paying. We check the real status, then redirect (303) to the returnUrl.',
+      path: '/v1/checkout/return/{{attemptId}}',
+      auth: NO_AUTH,
+      followRedirects: false,
+      prerequest: ONLY_WITH_FAKE,
+      tests: `${expectStatus(303)}
+        pm.test('redirects to the returnUrl with paymentId and status', () => {
+          // The Postman sandbox has no URL class, so the redirect is checked as text.
+          const location = pm.response.headers.get('location');
+          pm.expect(location.startsWith('https://example.com/orders/done?')).to.eql(true);
+          pm.expect(location).to.include('paymentId=' + pm.environment.get('paymentId'));
+          pm.expect(location).to.include('status=SUCCEEDED');
+        });
+      `,
+    }),
+    request({
+      name: 'Get payment after paying',
+      operationId: 'getPayment',
+      description: 'With Kashier: run this after paying in the browser (the webhook or the return page updates the status).',
+      path: '/v1/payments/{{paymentId}}',
+      tests: `${expectStatus(200)}
+        const body = pm.response.json();
+        if (pm.environment.get('paymentProvider') === 'fake') {
+          pm.test('payment succeeded', () => {
+            pm.expect(body.status).to.eql('SUCCEEDED');
+            pm.expect(body.refundableAmount).to.eql(10000);
+          });
+        } else {
+          console.log('Payment status: ' + body.status + '. Pay at ' + pm.environment.get('checkoutUrl') + ' and run this again.');
+        }
+      `,
+    }),
+  ],
 );
 
 const failureFolder = folder(
   '02 Failure and retry',
-  'Create a payment, fail the payment, retry with a new attempt, cancel.\n\nRequests are added in Phase 7.',
-  [],
+  'Uses the fake gateway, so a decline can be produced on demand: create, decline, retry (new attempt, same payment), cancel. To see a real Kashier decline, pay a Kashier checkout with the test card and a declining expiry (see docs/TESTING.md).',
+  [
+    request({
+      name: 'Create payment to decline',
+      operationId: 'createPayment',
+      method: 'POST',
+      path: '/v1/payments',
+      headers: IDEMPOTENCY,
+      prerequest: NEW_ORDER_ID,
+      body: paymentRequestBody('Postman failure and retry', 'fake'),
+      tests: `${expectStatus(201)}
+        ${SAVE_PAYMENT}
+      `,
+    }),
+    request({
+      name: 'Decline at the fake gateway',
+      operationId: 'completeFakeCheckout',
+      method: 'POST',
+      path: '/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete',
+      auth: NO_AUTH,
+      body: { outcome: 'failure' },
+      tests: expectStatus(200),
+    }),
+    request({
+      name: 'Customer returns after the decline',
+      operationId: 'handleCheckoutReturn',
+      path: '/v1/checkout/return/{{attemptId}}',
+      auth: NO_AUTH,
+      followRedirects: false,
+      tests: `${expectStatus(303)}
+        pm.test('status in the redirect is FAILED', () => {
+          pm.expect(pm.response.headers.get('location')).to.include('status=FAILED');
+        });
+      `,
+    }),
+    request({
+      name: 'Retry payment',
+      operationId: 'retryPayment',
+      description: 'A new attempt with a new checkout, same paymentId.',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/retry',
+      body: { provider: 'fake' },
+      tests: `${expectStatus(200)}
+        const body = pm.response.json();
+        pm.test('pending again with a second attempt', () => {
+          pm.expect(body.status).to.eql('PENDING');
+          pm.expect(body.attempts.length).to.eql(2);
+        });
+        ${SAVE_PAYMENT}
+      `,
+    }),
+    request({
+      name: 'Cancel payment',
+      operationId: 'cancelPayment',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/cancel',
+      tests: `${expectStatus(200)}
+        pm.test('payment is cancelled', () => {
+          pm.expect(pm.response.json().status).to.eql('CANCELLED');
+        });
+      `,
+    }),
+    request({
+      name: 'Cancel again (expects 409)',
+      operationId: 'cancelPayment',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/cancel',
+      tests: expectError(409, 'INVALID_STATUS_TRANSITION'),
+    }),
+  ],
 );
 
 const refundsFolder = folder(
@@ -518,6 +737,82 @@ const securityFolder = folder(
       path: '/v1/client-app',
       auth: apiKeyAuth('x-api-key', 'adminKey'),
       tests: expectError(401, 'UNAUTHORIZED'),
+    }),
+    request({
+      name: 'Create payment without Idempotency-Key',
+      operationId: 'createPayment',
+      method: 'POST',
+      path: '/v1/payments',
+      prerequest: NEW_ORDER_ID,
+      body: paymentRequestBody('Postman security check', 'fake'),
+      tests: expectError(400, 'IDEMPOTENCY_KEY_REQUIRED'),
+    }),
+    request({
+      name: 'Create payment (for the next checks)',
+      operationId: 'createPayment',
+      method: 'POST',
+      path: '/v1/payments',
+      headers: IDEMPOTENCY,
+      prerequest: NEW_ORDER_ID,
+      body: paymentRequestBody('Postman security check', 'fake'),
+      tests: `${expectStatus(201)}
+        ${SAVE_PAYMENT}
+      `,
+    }),
+    request({
+      name: 'Same Idempotency-Key, different body',
+      operationId: 'createPayment',
+      method: 'POST',
+      path: '/v1/payments',
+      headers: IDEMPOTENCY,
+      prerequest: `
+        pm.environment.set('idempotencyKey', pm.environment.get('previousIdempotencyKey'));
+      `,
+      body: { ...paymentRequestBody('Postman security check', 'fake'), amount: 999 },
+      tests: expectError(422, 'IDEMPOTENCY_KEY_REUSED'),
+    }),
+    request({
+      name: 'Second payment for the same order',
+      operationId: 'createPayment',
+      description: 'One payment per externalOrderId per client app.',
+      method: 'POST',
+      path: '/v1/payments',
+      headers: IDEMPOTENCY,
+      body: paymentRequestBody('Postman security check', 'fake'),
+      tests: expectError(409, 'DUPLICATE_EXTERNAL_ORDER_ID'),
+    }),
+    request({
+      name: 'returnUrl outside the allowlist',
+      operationId: 'createPayment',
+      description: 'Blocks open redirects.',
+      method: 'POST',
+      path: '/v1/payments',
+      headers: IDEMPOTENCY,
+      prerequest: NEW_ORDER_ID,
+      body: {
+        ...paymentRequestBody('Postman security check', 'fake'),
+        returnUrl: 'https://evil.example.net/steal',
+      },
+      tests: expectError(422, 'RETURN_URL_NOT_ALLOWED'),
+    }),
+    request({
+      name: 'Create app B (admin)',
+      operationId: 'createClientApp',
+      method: 'POST',
+      path: ADMIN_APPS,
+      auth: apiKeyAuth('x-admin-key', 'adminKey'),
+      body: { name: 'Postman app B {{$timestamp}}' },
+      tests: `${expectStatus(201)}
+        pm.environment.set('otherApiKey', pm.response.json().apiKey.key);
+      `,
+    }),
+    request({
+      name: "App B reads app A's payment (expects 404)",
+      operationId: 'getPayment',
+      description: 'Tenant isolation: another app\'s payment simply does not exist for you.',
+      path: '/v1/payments/{{paymentId}}',
+      auth: apiKeyAuth('x-api-key', 'otherApiKey'),
+      tests: expectError(404, 'PAYMENT_NOT_FOUND'),
     }),
   ],
 );
@@ -599,6 +894,7 @@ console.log(`Postman collection written to ${outFile.pathname}`);
 const SECRET_VARIABLES = [
   'adminKey',
   'apiKey',
+  'otherApiKey',
   'kashierPaymentApiKey',
   'kashierSecretKey',
   'kashierMerchantId',
@@ -618,8 +914,11 @@ const PLAIN_VARIABLES = [
   ['throwawayConnectionId', ''],
   ['kashierSecretKeyToUse', ''],
   ['kashierMerchantIdToUse', ''],
+  ['externalOrderId', ''],
   ['paymentId', ''],
   ['attemptId', ''],
+  ['checkoutUrl', ''],
+  ['fakeSessionId', ''],
   ['refundId', ''],
   ['idempotencyKey', ''],
   ['previousIdempotencyKey', ''],

@@ -33,9 +33,9 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 3 | Client apps, API keys, admin key, audit | done | 3801338 |
 | 4 | Encryption, gateway connections, registry, selector | done | c69fe94 |
 | 5 | Payment domain | done | 8e62b20 |
-| 6 | Kashier adapter | done | see git log |
-| 7 | Create payment, idempotency, return URL | in progress | |
-| 8 | Inbound webhooks | todo | |
+| 6 | Kashier adapter | done | 429f981 |
+| 7 | Create payment, idempotency, return URL | done | see git log |
+| 8 | Inbound webhooks | in progress | |
 | 9 | Outbox and outbound webhooks | todo | |
 | 10 | Refunds | todo | |
 | 11 | Reconciliation and cleanup jobs | todo | |
@@ -59,4 +59,4 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-Phase 7: payment use cases and client API. CreatePayment (GatewaySelector, attempt per connection, fallback on retryable errors, 502 PROVIDER_UNAVAILABLE with paymentId when all fail), RetryPayment (from CREATED, FAILED, EXPIRED; optional provider switch), CancelPayment, GetPayment, lookup by externalOrderId, ApplyProviderStatus service (reload and re-apply on CONCURRENT_MODIFICATION), Idempotency interceptor (Idempotency-Key required on create, 422 on body mismatch, store 2xx and 502), return URL allowlist, GET /v1/checkout/return/:attemptId (real status check then 303 redirect), Testing: Fake Gateway endpoints (checkout page, complete), Admin: Payments list. Postman 01 Happy path, 02 Failure and retry, security checks (tenant isolation, idempotency). Tenant isolation e2e test.
+Phase 8: inbound webhooks. Kashier verifyWebhook (sorted data.signatureKeys, strict RFC 3986 value encoding, HMAC-SHA256 with the Payment API Key, timing-safe compare with x-kashier-signature; unit test with the documented vector key 11111) and parseWebhook ({event, data}; outcome from data.status only; dedupe key kashier:transactionId:status; orderReference = data.merchantOrderId). POST /v1/webhooks/:provider/:connectionId (public): store raw event first, verify, set dedupe key (409 on duplicate), match attempt by merchantOrderId, second check with PaymentStatusSync.syncAttempt, 200 with no body; 401 on bad signature. Postman 04 Webhook simulator (CryptoJS signature in pre-request; valid, broken, duplicate). Research report section f (lines 343-408).

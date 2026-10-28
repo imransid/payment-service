@@ -385,6 +385,15 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | Kashier `serverWebhook` is only sent when the webhook URL is https | Kashier cannot reach localhost; configured webhooks must be public https per the docs. |
 | 2026-10-28 | `maxFailureAttempts: 3` on every Kashier session | Required field; lets the customer retry a declined card on the same page. |
 | 2026-10-28 | The Kashier test card expiry `06/25` approves, per the Kashier testing page | Answers the open question from Phase 1; Rafa confirms it in the manual browser test. |
+| 2026-10-28 | The attempt id is the order reference sent to the gateway | Unique per attempt by construction, as gateways require. |
+| 2026-10-28 | When no gateway can create a checkout, the payment is still saved (CREATED) and the API answers 502 PROVIDER_UNAVAILABLE with its paymentId | The client can retry later without creating a duplicate order. |
+| 2026-10-28 | Retry also works from CREATED (no checkout ever started) | Follows from the previous decision. The state machine already allows CREATED -> PENDING. |
+| 2026-10-28 | Idempotency stores successful responses and 502 PROVIDER_UNAVAILABLE; other errors release the key | Stored only when something happened; the client can fix bad input and retry with the same key. Request hash = SHA-256 of method, path and canonical JSON body. |
+| 2026-10-28 | Keys are unique per client app across endpoints | Same as Stripe: one key, one request. |
+| 2026-10-28 | API keys only see payments of their own mode (test or live) | Test integrations can never read or change live payments. |
+| 2026-10-28 | Checkout return answers 303 to the stored returnUrl with paymentId and status, even if the gateway check fails | The customer always gets back to the client app; webhooks and reconciliation catch up. |
+| 2026-10-28 | Interactive transactions: maxWait 10 s, timeout 30 s | Prisma's defaults (2 s, 5 s) produced errors under load. |
+| 2026-10-28 | Postman folders 02 and 03 always use the fake gateway | They need a decline or a payment on demand; the real Kashier decline is a manual test in docs/TESTING.md. |
 | 2026-10-28 | In v1, resolving a review to REFUNDED only records a refund already done outside (for example in the Kashier dashboard) | The admin enters the gateway refund reference and a reason. No gateway call from this action. An admin-triggered gateway refund can be added in Phase 10 as a separate action. |
 
 ## 15. Open questions

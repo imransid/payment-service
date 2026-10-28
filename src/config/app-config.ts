@@ -58,6 +58,10 @@ export class AppConfig {
     return this.config.get('PUBLIC_BASE_URL', { infer: true });
   }
 
+  get checkoutTtlMinutes(): number {
+    return this.config.get('CHECKOUT_TTL_MINUTES', { infer: true });
+  }
+
   get fakeProviderEnabled(): boolean {
     return this.config.get('FAKE_PROVIDER_ENABLED', { infer: true });
   }

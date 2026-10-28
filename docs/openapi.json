@@ -2413,6 +2413,806 @@
           "Admin: Gateway Connections"
         ]
       }
+    },
+    "/v1/payments": {
+      "post": {
+        "description": "Creates the payment and a hosted checkout at a gateway chosen by your routing rules (or the provider you name). Send the customer to checkoutUrl. Then wait for our webhook or call GET /v1/payments/{id}: the return redirect alone is only a hint. If no gateway can create a checkout, the payment is still saved and you get 502 with its paymentId: call retry later.",
+        "operationId": "createPayment",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A unique key per logical request (a UUID). Sending the same key and body again returns the first response; the same key with a different body is refused (422).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "6f9a4c1e-3b2d-4f8a-9c7e-1a2b3c4d5e6f"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentDto"
+              },
+              "examples": {
+                "Create EGP payment with Kashier": {
+                  "value": {
+                    "externalOrderId": "order_10045",
+                    "amount": 10000,
+                    "currency": "EGP",
+                    "customer": {
+                      "email": "customer@example.com",
+                      "reference": "cust_8842"
+                    },
+                    "description": "Haircut and blow dry",
+                    "returnUrl": "https://gostyle.example.com/orders/10045/paid",
+                    "provider": "kashier",
+                    "language": "en"
+                  }
+                },
+                "Marketplace payment for a salon (Go Style)": {
+                  "value": {
+                    "externalOrderId": "order_10046",
+                    "amount": 25000,
+                    "currency": "EGP",
+                    "customer": {
+                      "email": "customer@example.com",
+                      "reference": "cust_8842"
+                    },
+                    "returnUrl": "https://gostyle.example.com/orders/10046/paid",
+                    "payee": {
+                      "reference": "salon_17",
+                      "providerAccountRef": "MID-452-644"
+                    }
+                  }
+                },
+                "Fake gateway (local testing)": {
+                  "value": {
+                    "externalOrderId": "order_local_1",
+                    "amount": 5000,
+                    "currency": "EGP",
+                    "customer": {
+                      "email": "customer@example.com",
+                      "reference": "cust_1"
+                    },
+                    "returnUrl": "https://example.com/done",
+                    "provider": "fake"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created, with a checkout to send the customer to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePaymentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Slow down and retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "TOO_MANY_REQUESTS",
+                    "message": "Too many requests"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The payment gateway failed or did not answer. Safe to retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "PROVIDER_UNAVAILABLE",
+                    "message": "The payment gateway is not available"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Create a payment and its checkout",
+        "tags": [
+          "Payments"
+        ]
+      },
+      "get": {
+        "description": "There is at most one payment per order id.",
+        "operationId": "findPaymentByExternalOrderId",
+        "parameters": [
+          {
+            "name": "externalOrderId",
+            "required": true,
+            "in": "query",
+            "description": "Your own order id.",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 100,
+              "example": "order_10045",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payment of that order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Find a payment by your own order id",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/v1/payments/{paymentId}": {
+      "get": {
+        "description": "The payment with its attempts and refunds. Use this (or our webhook) to confirm the final status. No secrets or raw gateway data.",
+        "operationId": "getPayment",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Get a payment",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/v1/payments/{paymentId}/retry": {
+      "post": {
+        "description": "Works for FAILED and EXPIRED payments, and for CREATED ones where no gateway could start a checkout. You may switch provider. The payment id stays the same.",
+        "operationId": "retryPayment",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryPaymentDto"
+              },
+              "examples": {
+                "Same routing as before": {
+                  "value": {}
+                },
+                "Switch to Kashier": {
+                  "value": {
+                    "provider": "kashier"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The payment with its new checkout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The payment gateway failed or did not answer. Safe to retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "PROVIDER_UNAVAILABLE",
+                    "message": "The payment gateway is not available"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Start a new checkout for a failed or expired payment",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/v1/payments/{paymentId}/cancel": {
+      "post": {
+        "description": "Works for CREATED and PENDING payments. If the customer still pays the open checkout, the payment goes to REQUIRES_REVIEW (never silently ignored).",
+        "operationId": "cancelPayment",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cancelled payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Cancel a payment that has not succeeded",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/v1/checkout/return/{attemptId}": {
+      "get": {
+        "description": "Called by the customer's browser, not by your app. Checks the real status with the gateway, then redirects (303) to your returnUrl with ?paymentId=...&status=... The status in the URL is a hint for your page: confirm it with GET /v1/payments/{id} or our webhook.",
+        "operationId": "handleCheckoutReturn",
+        "parameters": [
+          {
+            "name": "attemptId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect to the client app's returnUrl with paymentId and status."
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Customer comes back from the gateway",
+        "tags": [
+          "Checkout"
+        ]
+      }
     }
   },
   "info": {
@@ -2422,6 +3222,14 @@
     "contact": {}
   },
   "tags": [
+    {
+      "name": "Payments",
+      "description": "Create payments and send customers to checkout. Auth: x-api-key."
+    },
+    {
+      "name": "Checkout",
+      "description": "Where the gateway sends the customer back after paying. Called by browsers, no auth."
+    },
     {
       "name": "Client App",
       "description": "Who am I: the client app behind the API key, and its settings. Auth: x-api-key."
@@ -3453,6 +4261,520 @@
               "apiKey": "<kashier payment api key>",
               "merchantId": "MID-12345-678"
             }
+          }
+        }
+      },
+      "CustomerDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Where the gateway may send the receipt.",
+            "maxLength": 200,
+            "format": "email",
+            "example": "customer@example.com"
+          },
+          "reference": {
+            "type": "string",
+            "description": "Your own id for the customer.",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "cust_8842"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Mona Ali"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 30,
+            "example": "+201000000000"
+          }
+        },
+        "required": [
+          "email",
+          "reference"
+        ]
+      },
+      "PayeeDto": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "Your own id for the seller, for example a Go Style salon or branch.",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "salon_17"
+          },
+          "providerAccountRef": {
+            "type": "string",
+            "description": "The seller's account at the gateway. Kashier: the connected account merchant id (MID-...).",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "MID-452-644"
+          }
+        },
+        "required": [
+          "reference"
+        ]
+      },
+      "CreatePaymentDto": {
+        "type": "object",
+        "properties": {
+          "externalOrderId": {
+            "type": "string",
+            "description": "Your own order id. One payment per order: a second create with the same id gets 409.",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "example": "order_10045"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Amount in minor units, 10000 = 100.00 EGP. A whole number, more than zero.",
+            "minimum": 1,
+            "maximum": 1000000000000,
+            "example": 10000
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 currency code.",
+            "pattern": "^[A-Z]{3}$",
+            "example": "EGP",
+            "enum": [
+              "EGP",
+              "USD",
+              "GBP",
+              "EUR"
+            ]
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerDto"
+          },
+          "description": {
+            "type": "string",
+            "description": "Shown to the customer on the checkout page where the gateway supports it.",
+            "maxLength": 255,
+            "example": "Haircut and blow dry"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Your own data, returned as is. Not sent to the gateway.",
+            "example": {
+              "bookingId": "bk_5521"
+            }
+          },
+          "returnUrl": {
+            "type": "string",
+            "description": "Where the customer lands after checkout. Its origin must be on the app's allowlist.",
+            "maxLength": 2000,
+            "example": "https://gostyle.example.com/orders/10045/paid"
+          },
+          "provider": {
+            "type": "string",
+            "description": "Use this provider only. Without it the app's routing rules (priority, fallback) decide.",
+            "maxLength": 40,
+            "example": "kashier",
+            "enum": [
+              "kashier",
+              "fake"
+            ]
+          },
+          "language": {
+            "description": "Checkout page language.",
+            "enum": [
+              "en",
+              "ar"
+            ],
+            "type": "string",
+            "example": "en",
+            "default": "en"
+          },
+          "payee": {
+            "description": "Marketplace: the seller this payment is for. Leave out if you are not a marketplace.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayeeDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "externalOrderId",
+          "amount",
+          "currency",
+          "customer",
+          "returnUrl"
+        ]
+      },
+      "PaymentCustomerDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "customer@example.com"
+          },
+          "reference": {
+            "type": "string",
+            "example": "cust_8842"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Mona Ali"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          }
+        },
+        "required": [
+          "email",
+          "reference"
+        ]
+      },
+      "PaymentPayeeDto": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "example": "salon_17"
+          },
+          "providerAccountRef": {
+            "type": "string",
+            "nullable": true,
+            "example": "MID-452-644"
+          }
+        },
+        "required": [
+          "reference"
+        ]
+      },
+      "PaymentAttemptDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "b8e2f4a6-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+          },
+          "provider": {
+            "type": "string",
+            "example": "kashier"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "EXPIRED",
+              "CANCELLED"
+            ],
+            "type": "string",
+            "example": "PENDING"
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://payments.kashier.io/session/67adc07584f10c00121f6739?mode=test"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T11:00:00.000Z"
+          },
+          "failureCode": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "failureMessage": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "status",
+          "expiresAt",
+          "createdAt"
+        ]
+      },
+      "PaymentRefundDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Minor units.",
+            "example": 2500
+          },
+          "currency": {
+            "type": "string",
+            "example": "EGP"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "type": "string",
+            "example": "SUCCEEDED"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": "Customer asked"
+          },
+          "isExternal": {
+            "type": "boolean",
+            "description": "True when an admin recorded a refund made outside the service.",
+            "example": false
+          },
+          "failureMessage": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:30:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "currency",
+          "status",
+          "isExternal",
+          "createdAt"
+        ]
+      },
+      "PaymentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "5d1c9a7e-2b4f-4c6a-8e0d-1f3b5a7c9e2d"
+          },
+          "externalOrderId": {
+            "type": "string",
+            "example": "order_10045"
+          },
+          "status": {
+            "enum": [
+              "CREATED",
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "EXPIRED",
+              "CANCELLED",
+              "PARTIALLY_REFUNDED",
+              "REFUNDED",
+              "REQUIRES_REVIEW"
+            ],
+            "type": "string",
+            "example": "PENDING"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Minor units, 10000 = 100.00 EGP.",
+            "example": 10000
+          },
+          "currency": {
+            "type": "string",
+            "example": "EGP"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Where to send the customer now (the open checkout), if any.",
+            "example": "https://payments.kashier.io/session/67adc07584f10c00121f6739?mode=test"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the open checkout stops working.",
+            "example": "2026-10-28T11:00:00.000Z"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Haircut and blow dry"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/PaymentCustomerDto"
+          },
+          "payee": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentPayeeDto"
+              }
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "example": {
+              "bookingId": "bk_5521"
+            }
+          },
+          "returnUrl": {
+            "type": "string",
+            "example": "https://gostyle.example.com/orders/10045/paid"
+          },
+          "language": {
+            "enum": [
+              "en",
+              "ar"
+            ],
+            "type": "string",
+            "example": "en"
+          },
+          "refundedAmount": {
+            "type": "number",
+            "description": "Minor units refunded so far.",
+            "example": 0
+          },
+          "refundableAmount": {
+            "type": "number",
+            "description": "Minor units that can still be refunded.",
+            "example": 0
+          },
+          "reviewReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the payment needs review (only for REQUIRES_REVIEW, or after one).",
+            "example": null
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentAttemptDto"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRefundDto"
+            }
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "externalOrderId",
+          "status",
+          "amount",
+          "currency",
+          "mode",
+          "customer",
+          "returnUrl",
+          "language",
+          "refundedAmount",
+          "refundableAmount",
+          "attempts",
+          "refunds",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreatePaymentResponseDto": {
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "example": "5d1c9a7e-2b4f-4c6a-8e0d-1f3b5a7c9e2d"
+          },
+          "status": {
+            "enum": [
+              "CREATED",
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "EXPIRED",
+              "CANCELLED",
+              "PARTIALLY_REFUNDED",
+              "REFUNDED",
+              "REQUIRES_REVIEW"
+            ],
+            "type": "string",
+            "example": "PENDING"
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Send the customer here.",
+            "example": "https://payments.kashier.io/session/67adc07584f10c00121f6739?mode=test"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "example": "2026-10-28T11:00:00.000Z"
+          },
+          "payment": {
+            "description": "The full payment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "paymentId",
+          "status",
+          "payment"
+        ]
+      },
+      "RetryPaymentDto": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Switch to this provider for the new checkout.",
+            "maxLength": 40,
+            "example": "kashier",
+            "enum": [
+              "kashier",
+              "fake"
+            ]
           }
         }
       }

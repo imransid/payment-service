@@ -6,7 +6,14 @@ import { createTestApp } from './utils/create-test-app.js';
 
 // Endpoints called by gateways or browsers, which cannot send our API keys.
 // Every other endpoint must declare a security scheme. Add to this list only on purpose.
-const PUBLIC_OPERATION_IDS = new Set(['getHealth', 'getReadiness']);
+const PUBLIC_OPERATION_IDS = new Set([
+  'getHealth',
+  'getReadiness',
+  'handleCheckoutReturn',
+  'showFakeCheckout',
+  'payFakeCheckout',
+  'completeFakeCheckout',
+]);
 
 const HTTP_METHODS = [
   'get',

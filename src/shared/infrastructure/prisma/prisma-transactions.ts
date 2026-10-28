@@ -25,6 +25,11 @@ export class PrismaTransactions extends UnitOfWork {
   run<T>(work: () => Promise<T>): Promise<T> {
     // Already inside a transaction: join it instead of opening a nested one.
     if (this.storage.getStore()) return work();
-    return this.prisma.$transaction((tx) => this.storage.run(tx, work));
+    // maxWait: how long to wait for a free connection. timeout: how long the work may run.
+    // Prisma's defaults (2 s and 5 s) turn a briefly busy pool into errors under load.
+    return this.prisma.$transaction((tx) => this.storage.run(tx, work), {
+      maxWait: 10_000,
+      timeout: 30_000,
+    });
   }
 }

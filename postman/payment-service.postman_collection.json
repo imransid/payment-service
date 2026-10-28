@@ -1100,13 +1100,720 @@
     },
     {
       "name": "01 Happy path",
-      "description": "Create a payment, pay, then get the payment and see SUCCEEDED.\n\nRequests are added in Phase 7.",
-      "item": []
+      "description": "Create a payment, pay, then get the payment and see SUCCEEDED.\n\nWith paymentProvider = fake (default) everything runs automatically. With paymentProvider = kashier: run \"Create payment\", open checkoutUrl in the browser, pay with the Kashier test card, then run \"Get payment after paying\".",
+      "item": [
+        {
+          "name": "Create payment",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('externalOrderId', 'postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('is pending with a checkout URL', () => {",
+                  "      pm.expect(body.status).to.eql('PENDING');",
+                  "      pm.expect(body.checkoutUrl).to.be.a('string');",
+                  "    });",
+                  "    ",
+                  "const json = pm.response.json();",
+                  "const payment = json.payment || json;",
+                  "pm.environment.set('paymentId', payment.id);",
+                  "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
+                  "if (pending) {",
+                  "  pm.environment.set('attemptId', pending.id);",
+                  "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
+                  "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
+                  "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman happy path\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"{{paymentProvider}}\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment\n\nSaves paymentId, attemptId and checkoutUrl. Open checkoutUrl in the browser to pay (Kashier)."
+          },
+          "response": []
+        },
+        {
+          "name": "Replay create payment (same Idempotency-Key)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "    pm.environment.set('idempotencyKey', pm.environment.get('previousIdempotencyKey'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.test('is a replay of the same payment', () => {",
+                  "      pm.expect(pm.response.headers.get('idempotent-replayed')).to.eql('true');",
+                  "      pm.expect(pm.response.json().paymentId).to.eql(pm.environment.get('paymentId'));",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman happy path\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"{{paymentProvider}}\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment\n\nSame key, same body: the first response comes back, no second payment."
+          },
+          "response": []
+        },
+        {
+          "name": "Get payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('has one attempt and nothing refunded', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.attempts.length).to.be.at.least(1);",
+                  "      pm.expect(body.refundedAmount).to.eql(0);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}"
+              ]
+            },
+            "description": "operationId: getPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Find payment by externalOrderId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('is the same payment', () => {",
+                  "      pm.expect(pm.response.json().id).to.eql(pm.environment.get('paymentId'));",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments?externalOrderId={{externalOrderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "externalOrderId",
+                  "value": "{{externalOrderId}}"
+                }
+              ]
+            },
+            "description": "operationId: findPaymentByExternalOrderId"
+          },
+          "response": []
+        },
+        {
+          "name": "Pay at the fake gateway",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('paymentProvider') !== 'fake') {",
+                  "  console.log('Skipped: only for paymentProvider = fake. With kashier, pay in the browser instead.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('fake session succeeded', () => {",
+                  "      pm.expect(pm.response.json().status).to.eql('SUCCEEDED');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"success\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "fake-gateway",
+                "sessions",
+                "{{fakeSessionId}}",
+                "complete"
+              ]
+            },
+            "description": "operationId: completeFakeCheckout\n\nPlays the customer clicking Pay (fake gateway only)."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer returns from checkout",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('paymentProvider') !== 'fake') {",
+                  "  console.log('Skipped: only for paymentProvider = fake. With kashier, pay in the browser instead.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 303', () => {",
+                  "  pm.response.to.have.status(303);",
+                  "});",
+                  "",
+                  "    pm.test('redirects to the returnUrl with paymentId and status', () => {",
+                  "      // The Postman sandbox has no URL class, so the redirect is checked as text.",
+                  "      const location = pm.response.headers.get('location');",
+                  "      pm.expect(location.startsWith('https://example.com/orders/done?')).to.eql(true);",
+                  "      pm.expect(location).to.include('paymentId=' + pm.environment.get('paymentId'));",
+                  "      pm.expect(location).to.include('status=SUCCEEDED');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/checkout/return/{{attemptId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "checkout",
+                "return",
+                "{{attemptId}}"
+              ]
+            },
+            "description": "operationId: handleCheckoutReturn\n\nWhat the browser does after paying. We check the real status, then redirect (303) to the returnUrl."
+          },
+          "response": []
+        },
+        {
+          "name": "Get payment after paying",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    if (pm.environment.get('paymentProvider') === 'fake') {",
+                  "      pm.test('payment succeeded', () => {",
+                  "        pm.expect(body.status).to.eql('SUCCEEDED');",
+                  "        pm.expect(body.refundableAmount).to.eql(10000);",
+                  "      });",
+                  "    } else {",
+                  "      console.log('Payment status: ' + body.status + '. Pay at ' + pm.environment.get('checkoutUrl') + ' and run this again.');",
+                  "    }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}"
+              ]
+            },
+            "description": "operationId: getPayment\n\nWith Kashier: run this after paying in the browser (the webhook or the return page updates the status)."
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "02 Failure and retry",
-      "description": "Create a payment, fail the payment, retry with a new attempt, cancel.\n\nRequests are added in Phase 7.",
-      "item": []
+      "description": "Uses the fake gateway, so a decline can be produced on demand: create, decline, retry (new attempt, same payment), cancel. To see a real Kashier decline, pay a Kashier checkout with the test card and a declining expiry (see docs/TESTING.md).",
+      "item": [
+        {
+          "name": "Create payment to decline",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('externalOrderId', 'postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    ",
+                  "const json = pm.response.json();",
+                  "const payment = json.payment || json;",
+                  "pm.environment.set('paymentId', payment.id);",
+                  "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
+                  "if (pending) {",
+                  "  pm.environment.set('attemptId', pending.id);",
+                  "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
+                  "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
+                  "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman failure and retry\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Decline at the fake gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"failure\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "fake-gateway",
+                "sessions",
+                "{{fakeSessionId}}",
+                "complete"
+              ]
+            },
+            "description": "operationId: completeFakeCheckout"
+          },
+          "response": []
+        },
+        {
+          "name": "Customer returns after the decline",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 303', () => {",
+                  "  pm.response.to.have.status(303);",
+                  "});",
+                  "",
+                  "    pm.test('status in the redirect is FAILED', () => {",
+                  "      pm.expect(pm.response.headers.get('location')).to.include('status=FAILED');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/checkout/return/{{attemptId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "checkout",
+                "return",
+                "{{attemptId}}"
+              ]
+            },
+            "description": "operationId: handleCheckoutReturn"
+          },
+          "response": []
+        },
+        {
+          "name": "Retry payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('pending again with a second attempt', () => {",
+                  "      pm.expect(body.status).to.eql('PENDING');",
+                  "      pm.expect(body.attempts.length).to.eql(2);",
+                  "    });",
+                  "    ",
+                  "const json = pm.response.json();",
+                  "const payment = json.payment || json;",
+                  "pm.environment.set('paymentId', payment.id);",
+                  "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
+                  "if (pending) {",
+                  "  pm.environment.set('attemptId', pending.id);",
+                  "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
+                  "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
+                  "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"fake\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/retry",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "retry"
+              ]
+            },
+            "description": "operationId: retryPayment\n\nA new attempt with a new checkout, same paymentId."
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('payment is cancelled', () => {",
+                  "      pm.expect(pm.response.json().status).to.eql('CANCELLED');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "cancel"
+              ]
+            },
+            "description": "operationId: cancelPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel again (expects 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test('error code is INVALID_STATUS_TRANSITION', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_STATUS_TRANSITION');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "cancel"
+              ]
+            },
+            "description": "operationId: cancelPayment"
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "03 Refunds",
@@ -1427,6 +2134,443 @@
               ]
             },
             "description": "operationId: getCurrentClientApp\n\nThe admin key is not a client API key."
+          },
+          "response": []
+        },
+        {
+          "name": "Create payment without Idempotency-Key",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('externalOrderId', 'postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('error code is IDEMPOTENCY_KEY_REQUIRED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('IDEMPOTENCY_KEY_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman security check\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Create payment (for the next checks)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('externalOrderId', 'postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    ",
+                  "const json = pm.response.json();",
+                  "const payment = json.payment || json;",
+                  "pm.environment.set('paymentId', payment.id);",
+                  "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
+                  "if (pending) {",
+                  "  pm.environment.set('attemptId', pending.id);",
+                  "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
+                  "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
+                  "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman security check\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Same Idempotency-Key, different body",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "    pm.environment.set('idempotencyKey', pm.environment.get('previousIdempotencyKey'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 422', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});",
+                  "",
+                  "pm.test('error code is IDEMPOTENCY_KEY_REUSED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('IDEMPOTENCY_KEY_REUSED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 999,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman security check\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Second payment for the same order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test('error code is DUPLICATE_EXTERNAL_ORDER_ID', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('DUPLICATE_EXTERNAL_ORDER_ID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman security check\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment\n\nOne payment per externalOrderId per client app."
+          },
+          "response": []
+        },
+        {
+          "name": "returnUrl outside the allowlist",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('externalOrderId', 'postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 422', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});",
+                  "",
+                  "pm.test('error code is RETURN_URL_NOT_ALLOWED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('RETURN_URL_NOT_ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman security check\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://evil.example.net/steal\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment\n\nBlocks open redirects."
+          },
+          "response": []
+        },
+        {
+          "name": "Create app B (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.environment.set('otherApiKey', pm.response.json().apiKey.key);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-admin-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{adminKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman app B {{$timestamp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps"
+              ]
+            },
+            "description": "operationId: createClientApp"
+          },
+          "response": []
+        },
+        {
+          "name": "App B reads app A's payment (expects 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test('error code is PAYMENT_NOT_FOUND', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('PAYMENT_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{otherApiKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}"
+              ]
+            },
+            "description": "operationId: getPayment\n\nTenant isolation: another app's payment simply does not exist for you."
           },
           "response": []
         }

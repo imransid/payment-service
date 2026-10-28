@@ -110,6 +110,13 @@ export class EnvironmentVariables {
   @IsString()
   PUBLIC_BASE_URL: string;
 
+  /** How long a checkout session stays open at the gateway, in minutes (5 to 1440). */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(5)
+  @Max(1440)
+  CHECKOUT_TTL_MINUTES: number = 60;
+
   /** The pretend gateway for local testing. Optional: on in local, off elsewhere, never allowed in production. */
   @Transform(toBoolean)
   @IsOptional()

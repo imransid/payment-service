@@ -14,6 +14,9 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['test/**/*.e2e-spec.ts'],
+    // Real HTTP and database calls, several files in parallel: give each test room.
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
     globalSetup: [
       // Creates the test database if needed and applies pending migrations. Deletes nothing.
       'test/setup/prepare-test-database.ts',

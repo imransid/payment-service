@@ -90,9 +90,12 @@ export function toApiError(exception: unknown): {
 
   // Business rule violations from the domain. Their messages are written by us and safe to show.
   if (exception instanceof DomainError) {
+    const details = detailsOf(exception.details);
     return {
       status: httpStatusForDomainError(exception.code),
-      error: { code: exception.code, message: exception.message },
+      error: details.length
+        ? { code: exception.code, message: exception.message, details }
+        : { code: exception.code, message: exception.message },
     };
   }
 
@@ -116,4 +119,18 @@ function messageOf(response: string | object): string | undefined {
   if (typeof response === 'string') return response;
   const message = (response as { message?: unknown }).message;
   return typeof message === 'string' ? message : undefined;
+}
+
+// Simple domain details ({ paymentId: "..." }) become { field, message } entries.
+function detailsOf(
+  details: Record<string, unknown> | undefined,
+): Array<{ field: string; message: string }> {
+  return Object.entries(details ?? {})
+    .filter(
+      ([, value]) =>
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'boolean',
+    )
+    .map(([field, value]) => ({ field, message: String(value) }));
 }

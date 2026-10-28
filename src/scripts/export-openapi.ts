@@ -10,6 +10,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 // run without a .env file, for example in CI. They are set before the imports below.
 process.env.APP_ENV ??= 'local';
 process.env.LOG_LEVEL ??= 'silent';
+// The committed spec documents production: no local-only testing endpoints.
+process.env.FAKE_PROVIDER_ENABLED = 'false';
 
 const { AppModule } = await import('../app.module.js');
 const { AppConfig } = await import('../config/app-config.js');
