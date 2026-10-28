@@ -12,6 +12,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   API_KEY_ALREADY_REVOKED: HttpStatus.CONFLICT,
   CLIENT_APP_HAS_PAYMENTS: HttpStatus.CONFLICT,
   RETURN_ORIGIN_ALREADY_ADDED: HttpStatus.CONFLICT,
+  GATEWAY_CONNECTION_IN_USE: HttpStatus.CONFLICT,
 };
 
 /** 404 for any *_NOT_FOUND code, the table above for known codes, 422 for every other broken rule. */

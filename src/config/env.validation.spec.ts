@@ -5,6 +5,7 @@ const BASE: Record<string, unknown> = {
   APP_ENV: 'local',
   DATABASE_URL: 'postgresql://payments:payments@localhost:5434/payments',
   ADMIN_KEY: 'test-admin-key-0123456789abcdefghijklmnop',
+  ENCRYPTION_KEY: 'p9TziuwfVS8pV/a23MjmYbPvHmEskDtOHx/aKz47/DE=',
 };
 
 function env(overrides: Record<string, unknown> = {}) {
@@ -68,7 +69,10 @@ describe('validateEnv', () => {
   });
 
   it('uses safe defaults in production: no Swagger, JSON logs', () => {
-    const result = env({ APP_ENV: 'production' });
+    const result = env({
+      APP_ENV: 'production',
+      PUBLIC_BASE_URL: 'https://payments.example.com',
+    });
 
     expect(result.SWAGGER_ENABLED).toBe(false);
     expect(result.LOG_FORMAT).toBe('json');
@@ -109,6 +113,41 @@ describe('validateEnv', () => {
 
     expect(message).toContain('SWAGGER_PASSWORD');
     expect(message).not.toContain(tooShortPassword);
+  });
+
+  it('requires a 32 byte base64 ENCRYPTION_KEY', () => {
+    expect(errorMessageOf({ ENCRYPTION_KEY: undefined })).toContain(
+      'ENCRYPTION_KEY',
+    );
+    expect(errorMessageOf({ ENCRYPTION_KEY: 'c2hvcnQ=' })).toContain(
+      'ENCRYPTION_KEY',
+    );
+  });
+
+  it('enables the fake provider in local only, and refuses it in production', () => {
+    expect(env().FAKE_PROVIDER_ENABLED).toBe(true);
+    expect(
+      env({
+        APP_ENV: 'production',
+        PUBLIC_BASE_URL: 'https://payments.example.com',
+      }).FAKE_PROVIDER_ENABLED,
+    ).toBe(false);
+    expect(
+      errorMessageOf({ APP_ENV: 'production', FAKE_PROVIDER_ENABLED: 'true' }),
+    ).toContain('FAKE_PROVIDER_ENABLED must not be true in production');
+  });
+
+  it('defaults PUBLIC_BASE_URL to localhost and requires https in production', () => {
+    expect(env().PUBLIC_BASE_URL).toBe('http://localhost:8086');
+    expect(
+      env({ PUBLIC_BASE_URL: 'https://pay.example.com/' }).PUBLIC_BASE_URL,
+    ).toBe('https://pay.example.com');
+    expect(
+      errorMessageOf({
+        APP_ENV: 'production',
+        PUBLIC_BASE_URL: 'http://pay.example.com',
+      }),
+    ).toContain('PUBLIC_BASE_URL must use https in production');
   });
 
   it('reports every problem at once', () => {

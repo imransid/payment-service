@@ -1,0 +1,137 @@
+import type { Money } from '../../../shared/domain/money.js';
+
+// The contract every gateway adapter fulfils. Adding a gateway means writing one class that
+// implements PaymentProviderPort and registering it in gateways.module.ts. Nothing else changes:
+// the domain and the client apps only ever see the normalized types below.
+
+export type PaymentMode = 'test' | 'live';
+
+/** Our own payment status vocabulary. Provider-specific statuses never leave the adapter. */
+export type NormalizedPaymentStatus =
+  'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+
+export interface ProviderCapabilities {
+  refunds: boolean;
+  partialRefunds: boolean;
+  /** Marketplace payments to a connected (sub) merchant account. */
+  connectedAccounts: boolean;
+  /** ISO 4217 codes the gateway accepts. */
+  currencies: readonly string[];
+  /** Payment methods offered on the hosted checkout, for example card and wallet. */
+  methods: readonly string[];
+  /** Credential fields an admin must provide when adding a connection. */
+  credentialFields: readonly string[];
+}
+
+/** Credentials after decryption. They exist only during one adapter call and are never logged. */
+export type DecryptedCredentials = Readonly<Record<string, string>>;
+
+export interface CheckoutCustomer {
+  email: string;
+  reference: string;
+  name?: string;
+  phone?: string;
+}
+
+export interface CreateCheckoutInput {
+  mode: PaymentMode;
+  /** Our order reference for this attempt. Unique per attempt (gateways reject reused ones). */
+  orderReference: string;
+  amount: Money;
+  description?: string;
+  customer: CheckoutCustomer;
+  language: 'en' | 'ar';
+  /** Where the gateway sends the customer after checkout: our checkout return endpoint. */
+  returnUrl: string;
+  /** Where the gateway posts webhooks for this payment. */
+  webhookUrl: string;
+  expiresAt: Date;
+  /** Marketplace: the seller's account at the gateway (Kashier: connected account MID). */
+  connectedAccountRef?: string;
+}
+
+export interface CheckoutResult {
+  sessionId: string;
+  checkoutUrl: string;
+  expiresAt: Date;
+  /** The gateway's response, without secrets. Stored for debugging. */
+  raw: Record<string, unknown>;
+}
+
+export interface StatusInput {
+  mode: PaymentMode;
+  sessionId: string | null;
+  orderReference: string;
+  /** The payment currency, used to read amounts the gateway sends as decimal strings. */
+  currency: string;
+}
+
+export interface ProviderPaymentStatus {
+  status: NormalizedPaymentStatus;
+  /** The gateway's own status word, kept for logs and debugging. */
+  providerStatus: string;
+  /** What the gateway says was paid. Required for SUCCEEDED, checked against the payment. */
+  paidAmount?: Money;
+  providerOrderId?: string;
+  providerTransactionId?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface RefundInput {
+  mode: PaymentMode;
+  /** Our refund id, for logs and gateway-side references. */
+  refundId: string;
+  providerOrderId: string | null;
+  providerTransactionId: string | null;
+  amount: Money;
+  reason?: string;
+}
+
+export interface ProviderRefundResult {
+  status: 'SUCCEEDED' | 'PENDING' | 'FAILED';
+  providerRefundId?: string;
+  failureMessage?: string;
+  raw: Record<string, unknown>;
+}
+
+export type WebhookHeaders = Readonly<Record<string, string | undefined>>;
+
+/** A gateway webhook in our own words. */
+export interface NormalizedProviderEvent {
+  kind: 'payment' | 'refund' | 'other';
+  /** The outcome the gateway reports. Never decide anything from the event name alone. */
+  outcome: 'SUCCESS' | 'FAILURE' | 'PENDING' | 'UNKNOWN';
+  eventType: string;
+  /** Our attempt's order reference, as sent when the checkout was created. */
+  orderReference?: string;
+  providerOrderId?: string;
+  transactionId?: string;
+  /** provider:transactionId:outcome. Two deliveries of the same news share it. */
+  dedupeKey: string;
+  raw: Record<string, unknown>;
+}
+
+export interface PaymentProviderPort {
+  readonly name: string;
+  capabilities(): ProviderCapabilities;
+  /** Checks admin input and returns clean credentials. Throws DomainError INVALID_CREDENTIALS. */
+  validateCredentials(input: unknown): DecryptedCredentials;
+  createCheckout(
+    input: CreateCheckoutInput,
+    credentials: DecryptedCredentials,
+  ): Promise<CheckoutResult>;
+  getPaymentStatus(
+    input: StatusInput,
+    credentials: DecryptedCredentials,
+  ): Promise<ProviderPaymentStatus>;
+  refund(
+    input: RefundInput,
+    credentials: DecryptedCredentials,
+  ): Promise<ProviderRefundResult>;
+  verifyWebhook(
+    rawBody: Buffer,
+    headers: WebhookHeaders,
+    credentials: DecryptedCredentials,
+  ): boolean;
+  parseWebhook(body: unknown): NormalizedProviderEvent;
+}

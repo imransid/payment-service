@@ -238,6 +238,120 @@ const setupFolder = folder(
       `,
     }),
     request({
+      name: 'List payment providers',
+      operationId: 'listPaymentProviders',
+      path: '/v1/admin/providers',
+      tests: `${expectStatus(200)}
+        pm.test('kashier is available', () => {
+          const names = pm.response.json().items.map((p) => p.name);
+          pm.expect(names).to.include('kashier');
+        });
+      `,
+    }),
+    request({
+      name: 'Add Kashier test connection',
+      operationId: 'createGatewayConnection',
+      description:
+        'Uses kashierSecretKey, kashierPaymentApiKey and kashierMerchantId from the environment. When they are empty (for example in CI), harmless placeholders are used: the connection then works for the webhook simulator but cannot create real Kashier checkouts. Saves kashierConnectionId and gatewayConnectionId.',
+      method: 'POST',
+      path: `${APP}/gateway-connections`,
+      prerequest: `
+        // Real keys if you filled them in, placeholders otherwise.
+        const env = pm.environment;
+        env.set('kashierSecretKeyToUse', env.get('kashierSecretKey') || 'postman-placeholder-secret');
+        env.set('kashierMerchantIdToUse', env.get('kashierMerchantId') || 'MID-0-0');
+        if (!env.get('kashierPaymentApiKey')) {
+          // The webhook simulator signs with the same value, so it must be saved.
+          env.set('kashierPaymentApiKey', 'postman-placeholder-' + pm.variables.replaceIn('{{$guid}}'));
+        }
+      `,
+      body: {
+        provider: 'kashier',
+        mode: 'test',
+        label: 'Kashier test account',
+        credentials: {
+          secretKey: '{{kashierSecretKeyToUse}}',
+          apiKey: '{{kashierPaymentApiKey}}',
+          merchantId: '{{kashierMerchantIdToUse}}',
+        },
+        priority: 10,
+        supportedCurrencies: ['EGP'],
+      },
+      tests: `${expectStatus(201)}
+        const body = pm.response.json();
+        pm.test('never returns the credentials', () => {
+          pm.expect(body.credentialsConfigured).to.eql(true);
+          pm.expect(JSON.stringify(body)).to.not.include(pm.environment.get('kashierSecretKeyToUse'));
+        });
+        pm.environment.set('kashierConnectionId', body.id);
+        pm.environment.set('gatewayConnectionId', body.id);
+      `,
+    }),
+    request({
+      name: 'Add fake gateway connection',
+      operationId: 'createGatewayConnection',
+      description:
+        'The pretend gateway, used by the automated folders (paymentProvider = fake). Only exists when FAKE_PROVIDER_ENABLED=true. Saves fakeConnectionId.',
+      method: 'POST',
+      path: `${APP}/gateway-connections`,
+      body: { provider: 'fake', mode: 'test', label: 'Fake gateway', credentials: {}, priority: 20 },
+      tests: `${expectStatus(201)}
+        pm.environment.set('fakeConnectionId', pm.response.json().id);
+      `,
+    }),
+    request({
+      name: 'List gateway connections',
+      operationId: 'listGatewayConnections',
+      path: `${APP}/gateway-connections`,
+      tests: `${expectStatus(200)}
+        pm.test('sorted by priority: kashier first', () => {
+          const items = pm.response.json().items;
+          pm.expect(items[0].provider).to.eql('kashier');
+          pm.expect(items[1].provider).to.eql('fake');
+        });
+      `,
+    }),
+    request({
+      name: 'Get gateway connection',
+      operationId: 'getGatewayConnection',
+      path: `${APP}/gateway-connections/{{kashierConnectionId}}`,
+      tests: `${expectStatus(200)}
+        pm.test('shows the webhook URL to give Kashier', () => {
+          pm.expect(pm.response.json().webhookUrl).to.include('/v1/webhooks/kashier/');
+        });
+      `,
+    }),
+    request({
+      name: 'Make fake connection a fallback',
+      operationId: 'updateGatewayConnection',
+      method: 'PATCH',
+      path: `${APP}/gateway-connections/{{fakeConnectionId}}`,
+      body: { isFallback: true },
+      tests: `${expectStatus(200)}
+        pm.test('is a fallback now', () => {
+          pm.expect(pm.response.json().isFallback).to.eql(true);
+        });
+      `,
+    }),
+    request({
+      name: 'Add throwaway gateway connection',
+      operationId: 'createGatewayConnection',
+      method: 'POST',
+      path: `${APP}/gateway-connections`,
+      body: { provider: 'fake', mode: 'live', credentials: {}, isEnabled: false },
+      tests: `${expectStatus(201)}
+        pm.environment.set('throwawayConnectionId', pm.response.json().id);
+      `,
+    }),
+    request({
+      name: 'Delete throwaway gateway connection',
+      operationId: 'deleteGatewayConnection',
+      description: 'Allowed because no payment used it.',
+      method: 'DELETE',
+      path: `${APP}/gateway-connections/{{throwawayConnectionId}}`,
+      tests: expectStatus(204),
+    }),
+    request({
       name: 'Issue extra API key',
       operationId: 'issueApiKey',
       method: 'POST',
@@ -489,25 +603,33 @@ const SECRET_VARIABLES = [
   'kashierSecretKey',
   'kashierMerchantId',
 ];
+// [name, default value]. paymentProvider picks the gateway for the payment folders:
+// "fake" runs fully automated, "kashier" needs real test keys and paying in the browser.
 const PLAIN_VARIABLES = [
-  'clientAppId',
-  'apiKeyId',
-  'extraApiKeyId',
-  'returnOriginId',
-  'throwawayClientAppId',
-  'gatewayConnectionId',
-  'paymentId',
-  'attemptId',
-  'refundId',
-  'idempotencyKey',
-  'previousIdempotencyKey',
+  ['paymentProvider', 'fake'],
+  ['clientAppId', ''],
+  ['apiKeyId', ''],
+  ['extraApiKeyId', ''],
+  ['returnOriginId', ''],
+  ['throwawayClientAppId', ''],
+  ['gatewayConnectionId', ''],
+  ['kashierConnectionId', ''],
+  ['fakeConnectionId', ''],
+  ['throwawayConnectionId', ''],
+  ['kashierSecretKeyToUse', ''],
+  ['kashierMerchantIdToUse', ''],
+  ['paymentId', ''],
+  ['attemptId', ''],
+  ['refundId', ''],
+  ['idempotencyKey', ''],
+  ['previousIdempotencyKey', ''],
 ];
 
 function writeEnvironment(fileName, id, name, baseUrl) {
   const values = [
     { key: 'baseUrl', value: baseUrl, type: 'default', enabled: true },
     ...SECRET_VARIABLES.map((key) => ({ key, value: '', type: 'secret', enabled: true })),
-    ...PLAIN_VARIABLES.map((key) => ({ key, value: '', type: 'default', enabled: true })),
+    ...PLAIN_VARIABLES.map(([key, value]) => ({ key, value, type: 'default', enabled: true })),
   ];
   const file = new URL(`./${fileName}`, import.meta.url);
   writeFileSync(

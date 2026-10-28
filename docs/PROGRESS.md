@@ -30,9 +30,9 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 |-------|-------|--------|--------|
 | 1 | Project setup | done | 9e01bfb |
 | 2 | Prisma schema and shared kernel | done | 87c928e |
-| 3 | Client apps, API keys, admin key, audit | done | see git log |
-| 4 | Encryption, gateway connections, registry, selector | in progress | |
-| 5 | Payment domain | todo | |
+| 3 | Client apps, API keys, admin key, audit | done | 3801338 |
+| 4 | Encryption, gateway connections, registry, selector | done | see git log |
+| 5 | Payment domain | in progress | |
 | 6 | Kashier adapter | todo | |
 | 7 | Create payment, idempotency, return URL | todo | |
 | 8 | Inbound webhooks | todo | |
@@ -60,4 +60,4 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-Phase 4: EncryptionService (AES-256-GCM, KeyProvider interface, ENCRYPTION_KEY env, AAD bound to the record id), gateway connection CRUD under /v1/admin/client-apps/:id/gateway-connections (credentials never returned), PaymentProviderPort and ProviderRegistry (Kashier adapter skeleton with credentials validation, FakePaymentProvider behind FAKE_PROVIDER_ENABLED, never in production), GatewaySelector (requested provider, mode of the API key, currency, priority, fallback, supportsConnectedAccounts), Postman setup requests for connections.
+Phase 5: Payment aggregate in src/modules/payments/domain (statuses and transition table from SPEC section 5, attempts, refunds, payee, review rules, domain events pulled after save), PaymentRepository port + Prisma implementation with optimistic locking (version) and outbox rows written in the same transaction, unit tests for every allowed and forbidden transition (table driven). No HTTP endpoints in Phase 5 (they come in Phase 7), so Postman is unchanged.

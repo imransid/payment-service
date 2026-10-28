@@ -33,7 +33,7 @@ export function toIssuedApiKeyDto(
   key: IssuedApiKey,
   now: Date,
 ): IssuedApiKeyDto {
-  return { ...toApiKeyDto(key, now), key: key.key };
+  return Object.assign(toApiKeyDto(key, now), { key: key.key });
 }
 
 export function toClientAppSummaryDto(
@@ -49,13 +49,12 @@ export function toClientAppSummaryDto(
 }
 
 export function toClientAppDto(app: ClientAppRecord, now: Date): ClientAppDto {
-  return {
-    ...toClientAppSummaryDto(app),
+  return Object.assign(toClientAppSummaryDto(app), {
     apiKeys: app.apiKeys.map((key) => toApiKeyDto(key, now)),
     returnOrigins: app.returnOrigins.map(({ id, origin, createdAt }) => ({
       id,
       origin,
       createdAt,
     })),
-  };
+  });
 }

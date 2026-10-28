@@ -342,6 +342,390 @@
           "response": []
         },
         {
+          "name": "List payment providers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('kashier is available', () => {",
+                  "      const names = pm.response.json().items.map((p) => p.name);",
+                  "      pm.expect(names).to.include('kashier');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/providers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "providers"
+              ]
+            },
+            "description": "operationId: listPaymentProviders"
+          },
+          "response": []
+        },
+        {
+          "name": "Add Kashier test connection",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "    // Real keys if you filled them in, placeholders otherwise.",
+                  "    const env = pm.environment;",
+                  "    env.set('kashierSecretKeyToUse', env.get('kashierSecretKey') || 'postman-placeholder-secret');",
+                  "    env.set('kashierMerchantIdToUse', env.get('kashierMerchantId') || 'MID-0-0');",
+                  "    if (!env.get('kashierPaymentApiKey')) {",
+                  "      // The webhook simulator signs with the same value, so it must be saved.",
+                  "      env.set('kashierPaymentApiKey', 'postman-placeholder-' + pm.variables.replaceIn('{{$guid}}'));",
+                  "    }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('never returns the credentials', () => {",
+                  "      pm.expect(body.credentialsConfigured).to.eql(true);",
+                  "      pm.expect(JSON.stringify(body)).to.not.include(pm.environment.get('kashierSecretKeyToUse'));",
+                  "    });",
+                  "    pm.environment.set('kashierConnectionId', body.id);",
+                  "    pm.environment.set('gatewayConnectionId', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"kashier\",\n  \"mode\": \"test\",\n  \"label\": \"Kashier test account\",\n  \"credentials\": {\n    \"secretKey\": \"{{kashierSecretKeyToUse}}\",\n    \"apiKey\": \"{{kashierPaymentApiKey}}\",\n    \"merchantId\": \"{{kashierMerchantIdToUse}}\"\n  },\n  \"priority\": 10,\n  \"supportedCurrencies\": [\n    \"EGP\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/gateway-connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "gateway-connections"
+              ]
+            },
+            "description": "operationId: createGatewayConnection\n\nUses kashierSecretKey, kashierPaymentApiKey and kashierMerchantId from the environment. When they are empty (for example in CI), harmless placeholders are used: the connection then works for the webhook simulator but cannot create real Kashier checkouts. Saves kashierConnectionId and gatewayConnectionId."
+          },
+          "response": []
+        },
+        {
+          "name": "Add fake gateway connection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.environment.set('fakeConnectionId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"fake\",\n  \"mode\": \"test\",\n  \"label\": \"Fake gateway\",\n  \"credentials\": {},\n  \"priority\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/gateway-connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "gateway-connections"
+              ]
+            },
+            "description": "operationId: createGatewayConnection\n\nThe pretend gateway, used by the automated folders (paymentProvider = fake). Only exists when FAKE_PROVIDER_ENABLED=true. Saves fakeConnectionId."
+          },
+          "response": []
+        },
+        {
+          "name": "List gateway connections",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('sorted by priority: kashier first', () => {",
+                  "      const items = pm.response.json().items;",
+                  "      pm.expect(items[0].provider).to.eql('kashier');",
+                  "      pm.expect(items[1].provider).to.eql('fake');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/gateway-connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "gateway-connections"
+              ]
+            },
+            "description": "operationId: listGatewayConnections"
+          },
+          "response": []
+        },
+        {
+          "name": "Get gateway connection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('shows the webhook URL to give Kashier', () => {",
+                  "      pm.expect(pm.response.json().webhookUrl).to.include('/v1/webhooks/kashier/');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/gateway-connections/{{kashierConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "gateway-connections",
+                "{{kashierConnectionId}}"
+              ]
+            },
+            "description": "operationId: getGatewayConnection"
+          },
+          "response": []
+        },
+        {
+          "name": "Make fake connection a fallback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('is a fallback now', () => {",
+                  "      pm.expect(pm.response.json().isFallback).to.eql(true);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isFallback\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/gateway-connections/{{fakeConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "gateway-connections",
+                "{{fakeConnectionId}}"
+              ]
+            },
+            "description": "operationId: updateGatewayConnection"
+          },
+          "response": []
+        },
+        {
+          "name": "Add throwaway gateway connection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.environment.set('throwawayConnectionId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"fake\",\n  \"mode\": \"live\",\n  \"credentials\": {},\n  \"isEnabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/gateway-connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "gateway-connections"
+              ]
+            },
+            "description": "operationId: createGatewayConnection"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete throwaway gateway connection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204', () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/gateway-connections/{{throwawayConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "gateway-connections",
+                "{{throwawayConnectionId}}"
+              ]
+            },
+            "description": "operationId: deleteGatewayConnection\n\nAllowed because no payment used it."
+          },
+          "response": []
+        },
+        {
           "name": "Issue extra API key",
           "event": [
             {

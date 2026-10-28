@@ -88,6 +88,34 @@ export class EnvironmentVariables {
   @MinLength(32)
   ADMIN_KEY: string;
 
+  /** Master key for secrets at rest (AES-256-GCM): 32 random bytes, base64. */
+  @Transform(rawValue)
+  @Matches(/^[A-Za-z0-9+/]{43}=$/, {
+    message:
+      'ENCRYPTION_KEY must be 32 bytes, base64 encoded (generate with: openssl rand -base64 32)',
+  })
+  ENCRYPTION_KEY: string;
+
+  /** Id stored next to every ciphertext, so the key can be rotated later. */
+  @Transform(rawValue)
+  @Matches(/^[A-Za-z0-9._-]{1,40}$/, {
+    message:
+      'ENCRYPTION_KEY_ID must be 1 to 40 letters, digits, dots, dashes or underscores',
+  })
+  ENCRYPTION_KEY_ID: string = 'k1';
+
+  /** Public URL of this service. Gateways send customers back and post webhooks to it. */
+  @Transform(rawValue)
+  @IsOptional()
+  @IsString()
+  PUBLIC_BASE_URL: string;
+
+  /** The pretend gateway for local testing. Optional: on in local, off elsewhere, never allowed in production. */
+  @Transform(toBoolean)
+  @IsOptional()
+  @IsBoolean()
+  FAKE_PROVIDER_ENABLED: boolean;
+
   @Transform(rawValue)
   @IsIn(LOG_LEVELS)
   LOG_LEVEL: LogLevel = 'info';
@@ -146,6 +174,10 @@ export function validateEnv(
   // Defaults that depend on APP_ENV.
   env.LOG_FORMAT ??= env.APP_ENV === AppEnv.Local ? 'pretty' : 'json';
   env.SWAGGER_ENABLED ??= env.APP_ENV !== AppEnv.Production;
+  env.FAKE_PROVIDER_ENABLED ??= env.APP_ENV === AppEnv.Local;
+  env.PUBLIC_BASE_URL = (
+    env.PUBLIC_BASE_URL ?? `http://localhost:${env.PORT}`
+  ).replace(/\/+$/, '');
 
   errors.push(...crossFieldErrors(env));
   if (errors.length > 0) {
@@ -174,6 +206,19 @@ function crossFieldErrors(env: EnvironmentVariables): string[] {
     parseSwaggerServers(env.SWAGGER_SERVERS, env.PORT);
   } catch (error) {
     errors.push((error as Error).message);
+  }
+  if (env.FAKE_PROVIDER_ENABLED && env.APP_ENV === AppEnv.Production) {
+    errors.push('FAKE_PROVIDER_ENABLED must not be true in production');
+  }
+  if (!URL.canParse(env.PUBLIC_BASE_URL)) {
+    errors.push(
+      'PUBLIC_BASE_URL must be an absolute URL, for example https://payments.example.com',
+    );
+  } else if (
+    env.APP_ENV === AppEnv.Production &&
+    !env.PUBLIC_BASE_URL.startsWith('https://')
+  ) {
+    errors.push('PUBLIC_BASE_URL must use https in production');
   }
   return errors;
 }

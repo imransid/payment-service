@@ -368,6 +368,13 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | Extra Swagger tags: Client App, Admin: Payments, Admin: Audit Log, Testing: Fake Gateway | Needed for "who am I", review resolution, the audit log and local testing. Tags without endpoints are hidden. |
 | 2026-10-28 | `GET /v1/client-app` ("who am I") for client apps | Lets a client app check its key and settings; also gives the security checks a client endpoint before payments exist. |
 | 2026-10-28 | Admin changes and their audit entries share one transaction (`UnitOfWork`) | An action is never saved without its audit entry, and vice versa. |
+| 2026-10-28 | Gateway credentials are encrypted as one JSON object with AES-256-GCM, aad `gateway-connection:<id>` | A ciphertext copied to another row fails to decrypt, so credentials cannot be swapped between connections. |
+| 2026-10-28 | Gateway connection priority: lower number is tried first | Spec says "highest-priority"; numbering 1 = first is the common convention. |
+| 2026-10-28 | Fallback only on retryable gateway errors, and a requested provider never falls back to another provider | Bad credentials fail every retry; an explicit provider choice must be respected. |
+| 2026-10-28 | Connections with payments cannot be deleted, only disabled | Attempts reference them. |
+| 2026-10-28 | A fake gateway (`provider: "fake"`) exists when `FAKE_PROVIDER_ENABLED=true` (default in local, refused in production) | Lets e2e tests and the Postman collection run end to end without real money or keys. |
+| 2026-10-28 | `PUBLIC_BASE_URL` setting (https required in production) | Gateways send customers back to it and post webhooks to it. |
+| 2026-10-28 | Lint fails on warnings (`--deny-warnings`) | "Lint clean" must mean no warnings either. |
 | 2026-10-28 | In v1, resolving a review to REFUNDED only records a refund already done outside (for example in the Kashier dashboard) | The admin enters the gateway refund reference and a reason. No gateway call from this action. An admin-triggered gateway refund can be added in Phase 10 as a separate action. |
 
 ## 15. Open questions

@@ -1629,6 +1629,790 @@
           "Admin: Client Apps"
         ]
       }
+    },
+    "/v1/admin/providers": {
+      "get": {
+        "description": "The gateway adapters in this deployment, what they can do, and which credential fields they need.",
+        "operationId": "listPaymentProviders",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available providers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentProviderListDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "List available payment providers",
+        "tags": [
+          "Admin: Gateway Connections"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/gateway-connections": {
+      "post": {
+        "description": "The provider checks the credentials, then they are encrypted (AES-256-GCM) before storage. They are never returned. Priority and fallback decide which connection a payment uses.",
+        "operationId": "createGatewayConnection",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGatewayConnectionDto"
+              },
+              "examples": {
+                "Kashier test connection": {
+                  "value": {
+                    "provider": "kashier",
+                    "mode": "test",
+                    "label": "Kashier test account",
+                    "credentials": {
+                      "secretKey": "<kashier test secret key>",
+                      "apiKey": "<kashier test payment api key>",
+                      "merchantId": "MID-12345-678"
+                    },
+                    "priority": 10,
+                    "supportedCurrencies": [
+                      "EGP"
+                    ]
+                  }
+                },
+                "Fake gateway for local testing": {
+                  "value": {
+                    "provider": "fake",
+                    "mode": "test",
+                    "credentials": {},
+                    "priority": 20
+                  }
+                },
+                "Fake gateway that is always down (test fallback)": {
+                  "value": {
+                    "provider": "fake",
+                    "mode": "test",
+                    "credentials": {
+                      "behaviour": "unavailable"
+                    },
+                    "priority": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created. No credentials in the response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConnectionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Add gateway credentials for a client app",
+        "tags": [
+          "Admin: Gateway Connections"
+        ]
+      },
+      "get": {
+        "description": "Sorted by priority (the order payments try them). Never includes credentials.",
+        "operationId": "listGatewayConnections",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connections.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConnectionListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "List a client app's gateway connections",
+        "tags": [
+          "Admin: Gateway Connections"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/gateway-connections/{connectionId}": {
+      "get": {
+        "description": "Settings and webhook URL. Never includes credentials.",
+        "operationId": "getGatewayConnection",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConnectionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Get a gateway connection",
+        "tags": [
+          "Admin: Gateway Connections"
+        ]
+      },
+      "patch": {
+        "description": "Enable or disable, change priority or fallback, currencies, connected accounts, or replace the credentials. This is how an app switches gateway without a deploy.",
+        "operationId": "updateGatewayConnection",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGatewayConnectionDto"
+              },
+              "examples": {
+                "Make this the primary connection": {
+                  "value": {
+                    "priority": 1
+                  }
+                },
+                "Switch off": {
+                  "value": {
+                    "isEnabled": false
+                  }
+                },
+                "Use as fallback": {
+                  "value": {
+                    "isFallback": true,
+                    "priority": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConnectionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Change routing or replace credentials",
+        "tags": [
+          "Admin: Gateway Connections"
+        ]
+      },
+      "delete": {
+        "description": "Refused (409) once payments went through it, because they still point to it. Disable it instead.",
+        "operationId": "deleteGatewayConnection",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Delete an unused gateway connection",
+        "tags": [
+          "Admin: Gateway Connections"
+        ]
+      }
     }
   },
   "info": {
@@ -1645,6 +2429,10 @@
     {
       "name": "Admin: Client Apps",
       "description": "Register client apps, issue and rotate API keys, allowed return origins, webhook URLs. Auth: x-admin-key."
+    },
+    {
+      "name": "Admin: Gateway Connections",
+      "description": "Gateway credentials and routing for each client app. Auth: x-admin-key."
     },
     {
       "name": "Admin: Audit Log",
@@ -2345,6 +3133,328 @@
         "required": [
           "origin"
         ]
+      },
+      "PaymentProviderDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "kashier"
+          },
+          "refunds": {
+            "type": "boolean",
+            "example": true
+          },
+          "partialRefunds": {
+            "type": "boolean",
+            "example": true
+          },
+          "connectedAccounts": {
+            "type": "boolean",
+            "example": true
+          },
+          "currencies": {
+            "example": [
+              "EGP",
+              "USD",
+              "GBP",
+              "EUR"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "methods": {
+            "example": [
+              "card",
+              "wallet"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "credentialFields": {
+            "description": "Fields to put in \"credentials\" when adding a connection.",
+            "example": [
+              "secretKey",
+              "apiKey",
+              "merchantId"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "refunds",
+          "partialRefunds",
+          "connectedAccounts",
+          "currencies",
+          "methods",
+          "credentialFields"
+        ]
+      },
+      "PaymentProviderListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentProviderDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CreateGatewayConnectionDto": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Adapter name. See GET /v1/admin/providers for the list.",
+            "maxLength": 40,
+            "example": "kashier",
+            "enum": [
+              "kashier",
+              "fake"
+            ]
+          },
+          "mode": {
+            "description": "test connections are used by test API keys only, live by live keys only.",
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "label": {
+            "type": "string",
+            "description": "A note, for example which merchant account this is.",
+            "maxLength": 100,
+            "example": "Kashier test account"
+          },
+          "credentials": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Provider-specific secrets. Encrypted at rest and never returned by any endpoint.",
+            "example": {
+              "secretKey": "<kashier secret key>",
+              "apiKey": "<kashier payment api key>",
+              "merchantId": "MID-12345-678"
+            }
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "default": true,
+            "example": true
+          },
+          "priority": {
+            "type": "number",
+            "description": "Lower number is tried first.",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 10
+          },
+          "isFallback": {
+            "type": "boolean",
+            "description": "May be tried when a higher priority connection fails to create a checkout.",
+            "default": false,
+            "example": false
+          },
+          "supportedCurrencies": {
+            "description": "ISO 4217 codes. Default: everything the provider supports.",
+            "maxItems": 20,
+            "example": [
+              "EGP",
+              "USD"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          "supportsConnectedAccounts": {
+            "type": "boolean",
+            "description": "Allow marketplace payments with a payee providerAccountRef (Kashier connected accounts).",
+            "default": false,
+            "example": false
+          }
+        },
+        "required": [
+          "provider",
+          "mode",
+          "credentials"
+        ]
+      },
+      "GatewayConnectionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d"
+          },
+          "clientAppId": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "provider": {
+            "type": "string",
+            "example": "kashier"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "Kashier test account"
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "priority": {
+            "type": "number",
+            "example": 10
+          },
+          "isFallback": {
+            "type": "boolean",
+            "example": false
+          },
+          "supportedCurrencies": {
+            "example": [
+              "EGP",
+              "USD"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "supportsConnectedAccounts": {
+            "type": "boolean",
+            "example": false
+          },
+          "credentialsConfigured": {
+            "type": "boolean",
+            "description": "Always true. The credentials themselves are never returned.",
+            "example": true
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "Give this URL to the gateway (for Kashier: the webhook setting, if not sent per payment).",
+            "example": "https://payments.example.com/v1/webhooks/kashier/9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "clientAppId",
+          "provider",
+          "mode",
+          "isEnabled",
+          "priority",
+          "isFallback",
+          "supportedCurrencies",
+          "supportsConnectedAccounts",
+          "credentialsConfigured",
+          "webhookUrl",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "GatewayConnectionListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GatewayConnectionDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "UpdateGatewayConnectionDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "example": "Kashier test account"
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "false stops new payments using this connection at once.",
+            "example": true
+          },
+          "priority": {
+            "type": "number",
+            "description": "Lower number is tried first. Change it to switch an app to another gateway.",
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 5
+          },
+          "isFallback": {
+            "type": "boolean",
+            "example": true
+          },
+          "supportedCurrencies": {
+            "maxItems": 20,
+            "example": [
+              "EGP"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          "supportsConnectedAccounts": {
+            "type": "boolean",
+            "example": false
+          },
+          "credentials": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Replaces all credentials at once.",
+            "example": {
+              "secretKey": "<kashier secret key>",
+              "apiKey": "<kashier payment api key>",
+              "merchantId": "MID-12345-678"
+            }
+          }
+        }
       }
     }
   }

@@ -46,6 +46,22 @@ export class AppConfig {
     return this.config.get('ADMIN_KEY', { infer: true });
   }
 
+  get encryption(): { key: string; keyId: string } {
+    return {
+      key: this.config.get('ENCRYPTION_KEY', { infer: true }),
+      keyId: this.config.get('ENCRYPTION_KEY_ID', { infer: true }),
+    };
+  }
+
+  /** Without a trailing slash, for example http://localhost:8086. */
+  get publicBaseUrl(): string {
+    return this.config.get('PUBLIC_BASE_URL', { infer: true });
+  }
+
+  get fakeProviderEnabled(): boolean {
+    return this.config.get('FAKE_PROVIDER_ENABLED', { infer: true });
+  }
+
   get databaseUrl(): string {
     return this.config.get('DATABASE_URL', { infer: true });
   }
