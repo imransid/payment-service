@@ -811,10 +811,378 @@ const failureFolder = folder(
   ],
 );
 
+/** Repeats the request (up to 20 times, 1 second apart) until the test receiver has `count` webhooks. */
+const pollReceivedWebhooks = (count, check) => `${expectStatus(200)}
+    const items = pm.response.json().items;
+    const tries = Number(pm.environment.get('webhookPollTries') || 0);
+    if (items.length < ${count} && tries < 20) {
+      pm.environment.set('webhookPollTries', tries + 1);
+      pm.execution.setNextRequest(pm.info.requestName);
+      setTimeout(() => {}, 1000);
+    } else {
+      pm.environment.set('webhookPollTries', 0);
+      ${check}
+    }
+`;
+
 const refundsFolder = folder(
   '03 Refunds',
-  'Full refund, partial refund, and refunding more than was paid (expects an error).\n\nRequests are added in Phase 10.',
-  [],
+  'Pays a payment at the fake gateway, then: partial refund, replay with the same Idempotency-Key, too much (expects 422), the rest, once more (expects 409), and the payment.refunded webhooks. For a Kashier refund, see docs/TESTING.md.',
+  [
+    request({
+      name: 'Create payment to refund',
+      operationId: 'createPayment',
+      method: 'POST',
+      path: '/v1/payments',
+      headers: IDEMPOTENCY,
+      prerequest: NEW_ORDER_ID,
+      body: paymentRequestBody('Postman refunds', 'fake'),
+      tests: `${expectStatus(201)}
+        ${SAVE_PAYMENT}
+      `,
+    }),
+    request({
+      name: 'Pay it at the fake gateway',
+      operationId: 'completeFakeCheckout',
+      method: 'POST',
+      path: '/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete',
+      auth: NO_AUTH,
+      body: { outcome: 'success' },
+      tests: expectStatus(200),
+    }),
+    request({
+      name: 'Customer returns after paying',
+      operationId: 'handleCheckoutReturn',
+      path: '/v1/checkout/return/{{attemptId}}',
+      auth: NO_AUTH,
+      followRedirects: false,
+      tests: `${expectStatus(303)}
+        pm.test('status in the redirect is SUCCEEDED', () => {
+          pm.expect(pm.response.headers.get('location')).to.include('status=SUCCEEDED');
+        });
+      `,
+    }),
+    request({
+      name: 'Partial refund',
+      operationId: 'createRefund',
+      description: 'Refunds 25.00 of 100.00. Saves refundId.',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/refunds',
+      headers: IDEMPOTENCY,
+      body: { amount: 2500, reason: 'Customer returned one item' },
+      tests: `${expectStatus(201)}
+        const body = pm.response.json();
+        pm.test('refund succeeded, payment partially refunded', () => {
+          pm.expect(body.status).to.eql('SUCCEEDED');
+          pm.expect(body.refund.amount).to.eql(2500);
+          pm.expect(body.payment.status).to.eql('PARTIALLY_REFUNDED');
+          pm.expect(body.payment.refundableAmount).to.eql(7500);
+        });
+        pm.environment.set('refundId', body.refundId);
+      `,
+    }),
+    request({
+      name: 'Replay partial refund (same Idempotency-Key)',
+      operationId: 'createRefund',
+      description: 'Same key, same body: the first answer comes back and no second refund is made.',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/refunds',
+      headers: IDEMPOTENCY,
+      prerequest: `
+        pm.environment.set('idempotencyKey', pm.environment.get('previousIdempotencyKey'));
+      `,
+      body: { amount: 2500, reason: 'Customer returned one item' },
+      tests: `${expectStatus(201)}
+        pm.test('is a replay of the same refund', () => {
+          pm.expect(pm.response.headers.get('idempotent-replayed')).to.eql('true');
+          pm.expect(pm.response.json().refundId).to.eql(pm.environment.get('refundId'));
+        });
+      `,
+    }),
+    request({
+      name: 'Get refund',
+      operationId: 'getRefund',
+      path: '/v1/payments/{{paymentId}}/refunds/{{refundId}}',
+      tests: `${expectStatus(200)}
+        pm.test('is the partial refund', () => {
+          const body = pm.response.json();
+          pm.expect(body.id).to.eql(pm.environment.get('refundId'));
+          pm.expect(body.status).to.eql('SUCCEEDED');
+        });
+      `,
+    }),
+    request({
+      name: 'Refund more than is left (expects 422)',
+      operationId: 'createRefund',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/refunds',
+      headers: IDEMPOTENCY,
+      body: { amount: 9000 },
+      tests: expectError(422, 'REFUND_EXCEEDS_REFUNDABLE'),
+    }),
+    request({
+      name: 'Refund the rest',
+      operationId: 'createRefund',
+      description: 'No amount: refunds everything still refundable.',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/refunds',
+      headers: IDEMPOTENCY,
+      body: { reason: 'Booking cancelled' },
+      tests: `${expectStatus(201)}
+        pm.test('payment fully refunded', () => {
+          const body = pm.response.json();
+          pm.expect(body.refund.amount).to.eql(7500);
+          pm.expect(body.payment.status).to.eql('REFUNDED');
+          pm.expect(body.payment.refundedAmount).to.eql(10000);
+        });
+      `,
+    }),
+    request({
+      name: 'Refund again (expects 409)',
+      operationId: 'createRefund',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/refunds',
+      headers: IDEMPOTENCY,
+      body: { amount: 100 },
+      tests: expectError(409, 'PAYMENT_NOT_REFUNDABLE'),
+    }),
+    request({
+      name: 'Client app receives both payment.refunded webhooks',
+      operationId: 'listReceivedTestWebhooks',
+      path: '/v1/testing/webhook-receiver/events',
+      query: { paymentId: '{{paymentId}}', type: 'payment.refunded' },
+      tests: pollReceivedWebhooks(
+        2,
+        `pm.test('two signed refund webhooks arrived', () => {
+          pm.expect(items.length).to.eql(2);
+          pm.expect(items.every((item) => item.signatureValid)).to.eql(true);
+        });`,
+      ),
+    }),
+  ],
+);
+
+const ADMIN_AUTH = apiKeyAuth('x-admin-key', 'adminKey');
+const REFUND_APP_AUTH = apiKeyAuth('x-api-key', 'refundAppApiKey');
+
+const adminPaymentsFolder = folder(
+  '06 Admin: payments, review, pending refunds',
+  'Admin views of payments across client apps.\n\nReview: a payment paid with the wrong amount goes to REQUIRES_REVIEW; an admin resolves it with a note.\n\nPending refund: a second client app whose fake gateway leaves refunds pending; an admin settles the refund after "checking the gateway".',
+  [
+    request({
+      name: 'Create payment to review',
+      operationId: 'createPayment',
+      method: 'POST',
+      path: '/v1/payments',
+      auth: CLIENT_AUTH,
+      headers: IDEMPOTENCY,
+      prerequest: NEW_ORDER_ID,
+      body: paymentRequestBody('Postman review', 'fake'),
+      tests: `${expectStatus(201)}
+        ${SAVE_PAYMENT}
+      `,
+    }),
+    request({
+      name: 'Pay half at the fake gateway',
+      operationId: 'completeFakeCheckout',
+      description: 'The fake customer pays 50.00 of 100.00: the amount check sends the payment to review.',
+      method: 'POST',
+      path: '/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete',
+      auth: NO_AUTH,
+      body: { outcome: 'success', paidAmountMinor: 5000 },
+      tests: expectStatus(200),
+    }),
+    request({
+      name: 'Customer returns (payment in review)',
+      operationId: 'handleCheckoutReturn',
+      path: '/v1/checkout/return/{{attemptId}}',
+      auth: NO_AUTH,
+      followRedirects: false,
+      tests: `${expectStatus(303)}
+        pm.test('status in the redirect is REQUIRES_REVIEW', () => {
+          pm.expect(pm.response.headers.get('location')).to.include('status=REQUIRES_REVIEW');
+        });
+      `,
+    }),
+    request({
+      name: 'Payments waiting for review',
+      operationId: 'adminListPayments',
+      path: '/v1/admin/payments',
+      query: { clientAppId: '{{clientAppId}}', status: 'REQUIRES_REVIEW' },
+      tests: `${expectStatus(200)}
+        pm.test('lists the payment in review', () => {
+          const ids = pm.response.json().items.map((payment) => payment.id);
+          pm.expect(ids).to.include(pm.environment.get('paymentId'));
+        });
+      `,
+    }),
+    request({
+      name: 'Get payment (admin view)',
+      operationId: 'adminGetPayment',
+      path: '/v1/admin/payments/{{paymentId}}',
+      tests: `${expectStatus(200)}
+        pm.test('shows why, the client app and the gateway references', () => {
+          const body = pm.response.json();
+          pm.expect(body.status).to.eql('REQUIRES_REVIEW');
+          pm.expect(body.reviewReason).to.be.a('string');
+          pm.expect(body.clientAppId).to.eql(pm.environment.get('clientAppId'));
+          pm.expect(body.attempts[0].providerSessionId).to.be.a('string');
+        });
+      `,
+    }),
+    request({
+      name: 'Resolve review without a note (expects 400)',
+      operationId: 'resolvePaymentReview',
+      method: 'POST',
+      path: '/v1/admin/payments/{{paymentId}}/resolve-review',
+      body: { target: 'SUCCEEDED' },
+      tests: expectError(400, 'VALIDATION_FAILED'),
+    }),
+    request({
+      name: 'Resolve review: keep the payment',
+      operationId: 'resolvePaymentReview',
+      method: 'POST',
+      path: '/v1/admin/payments/{{paymentId}}/resolve-review',
+      headers: { 'x-admin-actor': 'postman' },
+      body: { target: 'SUCCEEDED', note: 'Customer paid the rest in cash' },
+      tests: `${expectStatus(200)}
+        pm.test('payment succeeded', () => {
+          pm.expect(pm.response.json().status).to.eql('SUCCEEDED');
+        });
+      `,
+    }),
+    request({
+      name: 'Resolve review again (expects 409)',
+      operationId: 'resolvePaymentReview',
+      method: 'POST',
+      path: '/v1/admin/payments/{{paymentId}}/resolve-review',
+      body: { target: 'CANCELLED', note: 'second decision' },
+      tests: expectError(409, 'PAYMENT_NOT_IN_REVIEW'),
+    }),
+    request({
+      name: 'Audit log of the review',
+      operationId: 'listAuditLogs',
+      path: '/v1/admin/audit-logs',
+      query: { entityType: 'payment', entityId: '{{paymentId}}' },
+      tests: `${expectStatus(200)}
+        pm.test('has the resolution with the note', () => {
+          const entry = pm.response.json().items[0];
+          pm.expect(entry.action).to.eql('payment.review_resolved');
+          pm.expect(entry.actor).to.eql('admin:postman');
+          pm.expect(entry.after.note).to.eql('Customer paid the rest in cash');
+        });
+      `,
+    }),
+    request({
+      name: 'Create app whose refunds stay pending',
+      operationId: 'createClientApp',
+      method: 'POST',
+      path: ADMIN_APPS,
+      body: {
+        name: 'Postman pending refunds {{$timestamp}}',
+        initialApiKeyMode: 'test',
+        returnOrigins: ['https://example.com'],
+      },
+      tests: `${expectStatus(201)}
+        const body = pm.response.json();
+        pm.environment.set('refundAppId', body.clientApp.id);
+        pm.environment.set('refundAppApiKey', body.apiKey.key);
+      `,
+    }),
+    request({
+      name: 'Add fake connection that leaves refunds pending',
+      operationId: 'createGatewayConnection',
+      method: 'POST',
+      path: `${ADMIN_APPS}/{{refundAppId}}/gateway-connections`,
+      body: { provider: 'fake', mode: 'test', credentials: { refunds: 'pending' } },
+      tests: expectStatus(201),
+    }),
+    request({
+      name: 'Create payment (pending refunds app)',
+      operationId: 'createPayment',
+      method: 'POST',
+      path: '/v1/payments',
+      auth: REFUND_APP_AUTH,
+      headers: IDEMPOTENCY,
+      prerequest: NEW_ORDER_ID,
+      body: paymentRequestBody('Postman pending refund', 'fake'),
+      tests: `${expectStatus(201)}
+        ${SAVE_PAYMENT}
+      `,
+    }),
+    request({
+      name: 'Pay it (pending refunds app)',
+      operationId: 'completeFakeCheckout',
+      method: 'POST',
+      path: '/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete',
+      auth: NO_AUTH,
+      body: { outcome: 'success' },
+      tests: expectStatus(200),
+    }),
+    request({
+      name: 'Customer returns (pending refunds app)',
+      operationId: 'handleCheckoutReturn',
+      path: '/v1/checkout/return/{{attemptId}}',
+      auth: NO_AUTH,
+      followRedirects: false,
+      tests: expectStatus(303),
+    }),
+    request({
+      name: 'Refund that stays pending',
+      operationId: 'createRefund',
+      method: 'POST',
+      path: '/v1/payments/{{paymentId}}/refunds',
+      auth: REFUND_APP_AUTH,
+      headers: IDEMPOTENCY,
+      body: { reason: 'Customer cancelled' },
+      tests: `${expectStatus(201)}
+        const body = pm.response.json();
+        pm.test('refund is PENDING and the amount stays reserved', () => {
+          pm.expect(body.status).to.eql('PENDING');
+          pm.expect(body.payment.refundableAmount).to.eql(0);
+        });
+        pm.environment.set('pendingRefundId', body.refundId);
+      `,
+    }),
+    request({
+      name: 'Payments with a pending refund',
+      operationId: 'adminListPayments',
+      path: '/v1/admin/payments',
+      query: { clientAppId: '{{refundAppId}}', hasPendingRefund: 'true' },
+      tests: `${expectStatus(200)}
+        pm.test('lists the payment', () => {
+          const ids = pm.response.json().items.map((payment) => payment.id);
+          pm.expect(ids).to.eql([pm.environment.get('paymentId')]);
+        });
+      `,
+    }),
+    request({
+      name: 'Settle the pending refund',
+      operationId: 'resolvePendingRefund',
+      description: 'After checking the gateway dashboard. The fake gateway already gave a refund id, so none is typed in.',
+      method: 'POST',
+      path: '/v1/admin/payments/{{paymentId}}/refunds/{{pendingRefundId}}/resolve',
+      headers: { 'x-admin-actor': 'postman' },
+      body: { outcome: 'SUCCEEDED', note: 'Shows as refunded at the gateway' },
+      tests: `${expectStatus(200)}
+        pm.test('refund succeeded, payment refunded', () => {
+          const body = pm.response.json();
+          pm.expect(body.status).to.eql('REFUNDED');
+          pm.expect(body.refunds[0].status).to.eql('SUCCEEDED');
+          pm.expect(body.refunds[0].providerRefundId).to.be.a('string');
+        });
+      `,
+    }),
+    request({
+      name: 'Settle it again (expects 409)',
+      operationId: 'resolvePendingRefund',
+      method: 'POST',
+      path: '/v1/admin/payments/{{paymentId}}/refunds/{{pendingRefundId}}/resolve',
+      body: { outcome: 'FAILED', note: 'second decision' },
+      tests: expectError(409, 'REFUND_NOT_PENDING'),
+    }),
+  ],
+  ADMIN_AUTH,
 );
 
 const BUILD_KASHIER_WEBHOOK = `
@@ -1112,6 +1480,7 @@ const collection = {
     refundsFolder,
     webhookFolder,
     securityFolder,
+    adminPaymentsFolder,
     healthFolder,
   ],
 };
@@ -1129,6 +1498,7 @@ const SECRET_VARIABLES = [
   'kashierSecretKey',
   'kashierMerchantId',
   'webhookSigningSecret',
+  'refundAppApiKey',
 ];
 // [name, default value]. paymentProvider picks the gateway for the payment folders:
 // "fake" runs fully automated, "kashier" needs real test keys and paying in the browser.
@@ -1157,6 +1527,8 @@ const PLAIN_VARIABLES = [
   ['webhookEventId', ''],
   ['webhookPollTries', '0'],
   ['refundId', ''],
+  ['refundAppId', ''],
+  ['pendingRefundId', ''],
   ['idempotencyKey', ''],
   ['previousIdempotencyKey', ''],
 ];

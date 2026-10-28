@@ -13,7 +13,10 @@ import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma
 import { Payment } from '../domain/payment.js';
 import { PaymentAttempt } from '../domain/payment-attempt.js';
 import { webhookEventName } from '../domain/payment-events.js';
-import { PaymentRepository } from '../domain/payment.repository.js';
+import {
+  PaymentRepository,
+  type PaymentSearchFilter,
+} from '../domain/payment.repository.js';
 import { Refund } from '../domain/refund.js';
 import { redactProviderResponse } from './redact-provider-response.js';
 
@@ -147,6 +150,34 @@ export class PrismaPaymentRepository extends PaymentRepository {
         include: INCLUDE,
       }),
     );
+  }
+
+  async search(
+    filter: PaymentSearchFilter,
+  ): Promise<{ items: Payment[]; total: number }> {
+    const where: Prisma.PaymentWhereInput = {
+      clientAppId: filter.clientAppId,
+      status: filter.status,
+      externalOrderId: filter.externalOrderId,
+    };
+    if (filter.mode) where.mode = filter.mode === 'live' ? 'LIVE' : 'TEST';
+    if (filter.hasPendingRefund) {
+      where.refunds = { some: { status: 'PENDING' } };
+    }
+    const [rows, total] = await Promise.all([
+      this.db.payment.findMany({
+        where,
+        include: INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        take: filter.limit,
+        skip: filter.offset,
+      }),
+      this.db.payment.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => toPayment(row) as Payment),
+      total,
+    };
   }
 
   async recordProviderResponse(

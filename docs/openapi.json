@@ -57,6 +57,7 @@
                 "gateway_connection",
                 "webhook_endpoint",
                 "payment",
+                "refund",
                 "webhook_event"
               ]
             }
@@ -3627,6 +3628,291 @@
         ]
       }
     },
+    "/v1/payments/{paymentId}/refunds": {
+      "post": {
+        "description": "Refunds a SUCCEEDED or PARTIALLY_REFUNDED payment through the gateway that took it. Leave out amount to refund everything still refundable. Always check status in the answer: SUCCEEDED (done), FAILED (nothing moved, see refund.failureMessage) or PENDING (the gateway has not confirmed yet; the amount stays reserved and a webhook follows). Never more than was paid, also with refunds still in progress.",
+        "operationId": "createRefund",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A unique key per logical request (a UUID). Sending the same key and body again returns the first response; the same key with a different body is refused (422).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "6f9a4c1e-3b2d-4f8a-9c7e-1a2b3c4d5e6f"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRefundDto"
+              },
+              "examples": {
+                "Partial refund": {
+                  "value": {
+                    "amount": 2500,
+                    "reason": "Customer returned one item"
+                  }
+                },
+                "Full refund (everything still refundable)": {
+                  "value": {
+                    "reason": "Booking cancelled"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The refund was created. Its status says whether the money moved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRefundResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Refund a payment, in full or in part",
+        "tags": [
+          "Refunds"
+        ]
+      }
+    },
+    "/v1/payments/{paymentId}/refunds/{refundId}": {
+      "get": {
+        "description": "The current status of a refund of one of your payments. Useful for a refund that was PENDING.",
+        "operationId": "getRefund",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The refund.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRefundDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Get one refund",
+        "tags": [
+          "Refunds"
+        ]
+      }
+    },
     "/v1/checkout/return/{attemptId}": {
       "get": {
         "description": "Called by the customer's browser, not by your app. Checks the real status with the gateway, then redirects (303) to your returnUrl with ?paymentId=...&status=... The status in the URL is a hint for your page: confirm it with GET /v1/payments/{id} or our webhook.",
@@ -3700,6 +3986,656 @@
         "summary": "Customer comes back from the gateway",
         "tags": [
           "Checkout"
+        ]
+      }
+    },
+    "/v1/admin/payments": {
+      "get": {
+        "description": "Newest first. status=REQUIRES_REVIEW lists the payments waiting for a decision; hasPendingRefund=true lists refunds the gateway never confirmed.",
+        "operationId": "adminListPayments",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many items to return (1 to 200).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "example": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "How many items to skip.",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "example": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "REQUIRES_REVIEW lists the payments waiting for an admin decision.",
+            "schema": {
+              "example": "REQUIRES_REVIEW",
+              "type": "string",
+              "enum": [
+                "CREATED",
+                "PENDING",
+                "SUCCEEDED",
+                "FAILED",
+                "EXPIRED",
+                "CANCELLED",
+                "PARTIALLY_REFUNDED",
+                "REFUNDED",
+                "REQUIRES_REVIEW"
+              ]
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "live",
+              "type": "string",
+              "enum": [
+                "test",
+                "live"
+              ]
+            }
+          },
+          {
+            "name": "externalOrderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "example": "order_10045",
+              "type": "string"
+            }
+          },
+          {
+            "name": "hasPendingRefund",
+            "required": false,
+            "in": "query",
+            "description": "true: only payments with a refund stuck in PENDING, waiting for an admin to settle it.",
+            "schema": {
+              "example": true,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of payments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Search payments across client apps",
+        "tags": [
+          "Admin: Payments"
+        ]
+      }
+    },
+    "/v1/admin/payments/{paymentId}": {
+      "get": {
+        "description": "Any client app. Includes the gateway references (session, order and transaction ids, refund ids) to look the payment up in the gateway dashboard.",
+        "operationId": "adminGetPayment",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Get any payment",
+        "tags": [
+          "Admin: Payments"
+        ]
+      }
+    },
+    "/v1/admin/payments/{paymentId}/resolve-review": {
+      "post": {
+        "description": "After checking the gateway: SUCCEEDED (keep the money), CANCELLED (no money kept) or REFUNDED (already refunded at the gateway; needs gatewayRefundReference; no gateway call). A note is required. Audit logged; the client app gets the webhook for the new status.",
+        "operationId": "resolvePaymentReview",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveReviewDto"
+              },
+              "examples": {
+                "Keep the payment": {
+                  "value": {
+                    "target": "SUCCEEDED",
+                    "note": "Amount matches the Kashier dashboard"
+                  }
+                },
+                "Refunded in the Kashier dashboard": {
+                  "value": {
+                    "target": "REFUNDED",
+                    "note": "Double charge refunded by hand",
+                    "gatewayRefundReference": "TX-69827600"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Resolve a payment in REQUIRES_REVIEW",
+        "tags": [
+          "Admin: Payments"
+        ]
+      }
+    },
+    "/v1/admin/payments/{paymentId}/refunds/{refundId}/resolve": {
+      "post": {
+        "description": "For a refund the gateway never confirmed (it said pending, or did not answer). Check the gateway dashboard, then set SUCCEEDED (with the gateway refund id, unless it already has one) or FAILED (frees the amount again). A note is required. Audit logged; the client app gets payment.refunded or payment.refund_failed.",
+        "operationId": "resolvePendingRefund",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolvePendingRefundDto"
+              },
+              "examples": {
+                "Refund went through": {
+                  "value": {
+                    "outcome": "SUCCEEDED",
+                    "note": "Shows as refunded in the Kashier dashboard",
+                    "gatewayRefundReference": "TX-69827600"
+                  }
+                },
+                "Refund never happened": {
+                  "value": {
+                    "outcome": "FAILED",
+                    "note": "Not in the Kashier dashboard after 24 hours"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Settled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Settle a refund stuck in PENDING",
+        "tags": [
+          "Admin: Payments"
         ]
       }
     },
@@ -4409,6 +5345,10 @@
       "description": "Create payments and send customers to checkout. Auth: x-api-key."
     },
     {
+      "name": "Refunds",
+      "description": "Full and partial refunds. Auth: x-api-key."
+    },
+    {
       "name": "Checkout",
       "description": "Where the gateway sends the customer back after paying. Called by browsers, no auth."
     },
@@ -4427,6 +5367,10 @@
     {
       "name": "Admin: Gateway Connections",
       "description": "Gateway credentials and routing for each client app. Auth: x-admin-key."
+    },
+    {
+      "name": "Admin: Payments",
+      "description": "Find payments across client apps and resolve payments that need review. Auth: x-admin-key."
     },
     {
       "name": "Admin: Webhook Deliveries",
@@ -6025,6 +6969,455 @@
             ]
           }
         }
+      },
+      "CreateRefundDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "description": "Minor units to refund (2500 = 25.00 EGP). Leave out to refund everything still refundable.",
+            "minimum": 1,
+            "example": 2500
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, for your records and the gateway.",
+            "maxLength": 255,
+            "example": "Customer returned one item"
+          }
+        }
+      },
+      "CreateRefundResponseDto": {
+        "type": "object",
+        "properties": {
+          "refundId": {
+            "type": "string",
+            "example": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"
+          },
+          "status": {
+            "description": "SUCCEEDED: the money is on its way back. FAILED: nothing moved (see refund.failureMessage).\nPENDING: the gateway has not confirmed yet; the amount stays reserved, and you get a\npayment.refunded or payment.refund_failed webhook once it is settled.",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "type": "string",
+            "example": "SUCCEEDED"
+          },
+          "refund": {
+            "$ref": "#/components/schemas/PaymentRefundDto"
+          },
+          "payment": {
+            "description": "The payment after the refund (status, refundedAmount, refundableAmount).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "refundId",
+          "status",
+          "refund",
+          "payment"
+        ]
+      },
+      "AdminPaymentAttemptDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "b8e2f4a6-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+          },
+          "provider": {
+            "type": "string",
+            "example": "kashier"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "EXPIRED",
+              "CANCELLED"
+            ],
+            "type": "string",
+            "example": "PENDING"
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://payments.kashier.io/session/67adc07584f10c00121f6739?mode=test"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T11:00:00.000Z"
+          },
+          "failureCode": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "failureMessage": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "gatewayConnectionId": {
+            "type": "string",
+            "example": "8889e3ed-f843-4cd4-8ea1-db9a4d400922"
+          },
+          "providerReference": {
+            "type": "string",
+            "description": "The order reference we sent to the gateway (Kashier: merchantOrderId).",
+            "example": "b8e2f4a6-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+          },
+          "providerSessionId": {
+            "type": "string",
+            "nullable": true,
+            "example": "67adc07584f10c00121f6739"
+          },
+          "providerOrderId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The gateway's own order id (Kashier: the order id used for refunds).",
+            "example": "93c799ea-ae6c-485c-bf36-a385acbb8c13"
+          },
+          "providerTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "example": "TX-69827599"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "status",
+          "expiresAt",
+          "createdAt",
+          "gatewayConnectionId",
+          "providerReference"
+        ]
+      },
+      "AdminPaymentRefundDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Minor units.",
+            "example": 2500
+          },
+          "currency": {
+            "type": "string",
+            "example": "EGP"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "type": "string",
+            "example": "SUCCEEDED"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": "Customer asked"
+          },
+          "isExternal": {
+            "type": "boolean",
+            "description": "True when an admin recorded a refund made outside the service.",
+            "example": false
+          },
+          "failureMessage": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:30:00.000Z"
+          },
+          "providerRefundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The gateway's id for this refund.",
+            "example": "TX-69827600"
+          },
+          "failureCode": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "currency",
+          "status",
+          "isExternal",
+          "createdAt"
+        ]
+      },
+      "AdminPaymentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "5d1c9a7e-2b4f-4c6a-8e0d-1f3b5a7c9e2d"
+          },
+          "externalOrderId": {
+            "type": "string",
+            "example": "order_10045"
+          },
+          "status": {
+            "enum": [
+              "CREATED",
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "EXPIRED",
+              "CANCELLED",
+              "PARTIALLY_REFUNDED",
+              "REFUNDED",
+              "REQUIRES_REVIEW"
+            ],
+            "type": "string",
+            "example": "PENDING"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Minor units, 10000 = 100.00 EGP.",
+            "example": 10000
+          },
+          "currency": {
+            "type": "string",
+            "example": "EGP"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Where to send the customer now (the open checkout), if any.",
+            "example": "https://payments.kashier.io/session/67adc07584f10c00121f6739?mode=test"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the open checkout stops working.",
+            "example": "2026-10-28T11:00:00.000Z"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Haircut and blow dry"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/PaymentCustomerDto"
+          },
+          "payee": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentPayeeDto"
+              }
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "example": {
+              "bookingId": "bk_5521"
+            }
+          },
+          "returnUrl": {
+            "type": "string",
+            "example": "https://gostyle.example.com/orders/10045/paid"
+          },
+          "language": {
+            "enum": [
+              "en",
+              "ar"
+            ],
+            "type": "string",
+            "example": "en"
+          },
+          "refundedAmount": {
+            "type": "number",
+            "description": "Minor units refunded so far.",
+            "example": 0
+          },
+          "refundableAmount": {
+            "type": "number",
+            "description": "Minor units that can still be refunded.",
+            "example": 0
+          },
+          "reviewReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the payment needs review (only for REQUIRES_REVIEW, or after one).",
+            "example": null
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "clientAppId": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentAttemptDto"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentRefundDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "externalOrderId",
+          "status",
+          "amount",
+          "currency",
+          "mode",
+          "customer",
+          "returnUrl",
+          "language",
+          "refundedAmount",
+          "refundableAmount",
+          "createdAt",
+          "updatedAt",
+          "clientAppId",
+          "attempts",
+          "refunds"
+        ]
+      },
+      "AdminPaymentListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "example": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 50
+          },
+          "offset": {
+            "type": "number",
+            "example": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "ResolveReviewDto": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "description": "SUCCEEDED: the payment is fine. CANCELLED: no money stays with the merchant.\nREFUNDED: the money was already refunded at the gateway (no gateway call is made).",
+            "enum": [
+              "SUCCEEDED",
+              "CANCELLED",
+              "REFUNDED"
+            ],
+            "type": "string",
+            "example": "SUCCEEDED"
+          },
+          "note": {
+            "type": "string",
+            "description": "Why. Required, kept in the audit log and sent to the client app.",
+            "minLength": 3,
+            "maxLength": 500,
+            "example": "Amount matches the Kashier dashboard; the first check was early"
+          },
+          "gatewayRefundReference": {
+            "type": "string",
+            "description": "Required for REFUNDED: the refund's id at the gateway (from its dashboard).",
+            "maxLength": 100,
+            "example": "TX-69827600"
+          }
+        },
+        "required": [
+          "target",
+          "note"
+        ]
+      },
+      "ResolvePendingRefundDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "description": "What the gateway dashboard shows for this refund.",
+            "enum": [
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "type": "string",
+            "example": "SUCCEEDED"
+          },
+          "note": {
+            "type": "string",
+            "description": "Why. Required, kept in the audit log.",
+            "minLength": 3,
+            "maxLength": 500,
+            "example": "Refund TX-69827600 shows as successful in the Kashier dashboard"
+          },
+          "gatewayRefundReference": {
+            "type": "string",
+            "description": "The refund's id at the gateway. Required for SUCCEEDED unless the gateway already gave one.",
+            "maxLength": 100,
+            "example": "TX-69827600"
+          }
+        },
+        "required": [
+          "outcome",
+          "note"
+        ]
       },
       "WebhookEventDto": {
         "type": "object",

@@ -2336,8 +2336,579 @@
     },
     {
       "name": "03 Refunds",
-      "description": "Full refund, partial refund, and refunding more than was paid (expects an error).\n\nRequests are added in Phase 10.",
-      "item": []
+      "description": "Pays a payment at the fake gateway, then: partial refund, replay with the same Idempotency-Key, too much (expects 422), the rest, once more (expects 409), and the payment.refunded webhooks. For a Kashier refund, see docs/TESTING.md.",
+      "item": [
+        {
+          "name": "Create payment to refund",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('externalOrderId', 'postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    ",
+                  "const json = pm.response.json();",
+                  "const payment = json.payment || json;",
+                  "pm.environment.set('paymentId', payment.id);",
+                  "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
+                  "if (pending) {",
+                  "  pm.environment.set('attemptId', pending.id);",
+                  "  if (pending.provider === 'kashier') {",
+                  "    // The webhook simulator targets this real Kashier attempt.",
+                  "    pm.environment.set('kashierOrderReference', pending.id);",
+                  "  }",
+                  "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
+                  "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
+                  "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman refunds\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Pay it at the fake gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"success\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "fake-gateway",
+                "sessions",
+                "{{fakeSessionId}}",
+                "complete"
+              ]
+            },
+            "description": "operationId: completeFakeCheckout"
+          },
+          "response": []
+        },
+        {
+          "name": "Customer returns after paying",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 303', () => {",
+                  "  pm.response.to.have.status(303);",
+                  "});",
+                  "",
+                  "    pm.test('status in the redirect is SUCCEEDED', () => {",
+                  "      pm.expect(pm.response.headers.get('location')).to.include('status=SUCCEEDED');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/checkout/return/{{attemptId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "checkout",
+                "return",
+                "{{attemptId}}"
+              ]
+            },
+            "description": "operationId: handleCheckoutReturn"
+          },
+          "response": []
+        },
+        {
+          "name": "Partial refund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('refund succeeded, payment partially refunded', () => {",
+                  "      pm.expect(body.status).to.eql('SUCCEEDED');",
+                  "      pm.expect(body.refund.amount).to.eql(2500);",
+                  "      pm.expect(body.payment.status).to.eql('PARTIALLY_REFUNDED');",
+                  "      pm.expect(body.payment.refundableAmount).to.eql(7500);",
+                  "    });",
+                  "    pm.environment.set('refundId', body.refundId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 2500,\n  \"reason\": \"Customer returned one item\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "refunds"
+              ]
+            },
+            "description": "operationId: createRefund\n\nRefunds 25.00 of 100.00. Saves refundId."
+          },
+          "response": []
+        },
+        {
+          "name": "Replay partial refund (same Idempotency-Key)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "    pm.environment.set('idempotencyKey', pm.environment.get('previousIdempotencyKey'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.test('is a replay of the same refund', () => {",
+                  "      pm.expect(pm.response.headers.get('idempotent-replayed')).to.eql('true');",
+                  "      pm.expect(pm.response.json().refundId).to.eql(pm.environment.get('refundId'));",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 2500,\n  \"reason\": \"Customer returned one item\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "refunds"
+              ]
+            },
+            "description": "operationId: createRefund\n\nSame key, same body: the first answer comes back and no second refund is made."
+          },
+          "response": []
+        },
+        {
+          "name": "Get refund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('is the partial refund', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.id).to.eql(pm.environment.get('refundId'));",
+                  "      pm.expect(body.status).to.eql('SUCCEEDED');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/refunds/{{refundId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "refunds",
+                "{{refundId}}"
+              ]
+            },
+            "description": "operationId: getRefund"
+          },
+          "response": []
+        },
+        {
+          "name": "Refund more than is left (expects 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 422', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});",
+                  "",
+                  "pm.test('error code is REFUND_EXCEEDS_REFUNDABLE', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('REFUND_EXCEEDS_REFUNDABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 9000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "refunds"
+              ]
+            },
+            "description": "operationId: createRefund"
+          },
+          "response": []
+        },
+        {
+          "name": "Refund the rest",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    pm.test('payment fully refunded', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.refund.amount).to.eql(7500);",
+                  "      pm.expect(body.payment.status).to.eql('REFUNDED');",
+                  "      pm.expect(body.payment.refundedAmount).to.eql(10000);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Booking cancelled\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "refunds"
+              ]
+            },
+            "description": "operationId: createRefund\n\nNo amount: refunds everything still refundable."
+          },
+          "response": []
+        },
+        {
+          "name": "Refund again (expects 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test('error code is PAYMENT_NOT_REFUNDABLE', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('PAYMENT_NOT_REFUNDABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "refunds"
+              ]
+            },
+            "description": "operationId: createRefund"
+          },
+          "response": []
+        },
+        {
+          "name": "Client app receives both payment.refunded webhooks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const items = pm.response.json().items;",
+                  "const tries = Number(pm.environment.get('webhookPollTries') || 0);",
+                  "if (items.length < 2 && tries < 20) {",
+                  "  pm.environment.set('webhookPollTries', tries + 1);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "  setTimeout(() => {}, 1000);",
+                  "} else {",
+                  "  pm.environment.set('webhookPollTries', 0);",
+                  "  pm.test('two signed refund webhooks arrived', () => {",
+                  "      pm.expect(items.length).to.eql(2);",
+                  "      pm.expect(items.every((item) => item.signatureValid)).to.eql(true);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/webhook-receiver/events?paymentId={{paymentId}}&type=payment.refunded",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "webhook-receiver",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                },
+                {
+                  "key": "type",
+                  "value": "payment.refunded"
+                }
+              ]
+            },
+            "description": "operationId: listReceivedTestWebhooks"
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "04 Webhook simulator",
@@ -3459,6 +4030,1061 @@
               ]
             },
             "description": "operationId: receiveTestWebhook\n\nThe test receiver checks signatures like a real client app should."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06 Admin: payments, review, pending refunds",
+      "description": "Admin views of payments across client apps.\n\nReview: a payment paid with the wrong amount goes to REQUIRES_REVIEW; an admin resolves it with a note.\n\nPending refund: a second client app whose fake gateway leaves refunds pending; an admin settles the refund after \"checking the gateway\".",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "x-admin-key",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "{{adminKey}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Create payment to review",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('externalOrderId', 'postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    ",
+                  "const json = pm.response.json();",
+                  "const payment = json.payment || json;",
+                  "pm.environment.set('paymentId', payment.id);",
+                  "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
+                  "if (pending) {",
+                  "  pm.environment.set('attemptId', pending.id);",
+                  "  if (pending.provider === 'kashier') {",
+                  "    // The webhook simulator targets this real Kashier attempt.",
+                  "    pm.environment.set('kashierOrderReference', pending.id);",
+                  "  }",
+                  "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
+                  "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
+                  "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{apiKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman review\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Pay half at the fake gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"success\",\n  \"paidAmountMinor\": 5000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "fake-gateway",
+                "sessions",
+                "{{fakeSessionId}}",
+                "complete"
+              ]
+            },
+            "description": "operationId: completeFakeCheckout\n\nThe fake customer pays 50.00 of 100.00: the amount check sends the payment to review."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer returns (payment in review)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 303', () => {",
+                  "  pm.response.to.have.status(303);",
+                  "});",
+                  "",
+                  "    pm.test('status in the redirect is REQUIRES_REVIEW', () => {",
+                  "      pm.expect(pm.response.headers.get('location')).to.include('status=REQUIRES_REVIEW');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/checkout/return/{{attemptId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "checkout",
+                "return",
+                "{{attemptId}}"
+              ]
+            },
+            "description": "operationId: handleCheckoutReturn"
+          },
+          "response": []
+        },
+        {
+          "name": "Payments waiting for review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('lists the payment in review', () => {",
+                  "      const ids = pm.response.json().items.map((payment) => payment.id);",
+                  "      pm.expect(ids).to.include(pm.environment.get('paymentId'));",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payments?clientAppId={{clientAppId}}&status=REQUIRES_REVIEW",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "clientAppId",
+                  "value": "{{clientAppId}}"
+                },
+                {
+                  "key": "status",
+                  "value": "REQUIRES_REVIEW"
+                }
+              ]
+            },
+            "description": "operationId: adminListPayments"
+          },
+          "response": []
+        },
+        {
+          "name": "Get payment (admin view)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('shows why, the client app and the gateway references', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.status).to.eql('REQUIRES_REVIEW');",
+                  "      pm.expect(body.reviewReason).to.be.a('string');",
+                  "      pm.expect(body.clientAppId).to.eql(pm.environment.get('clientAppId'));",
+                  "      pm.expect(body.attempts[0].providerSessionId).to.be.a('string');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payments",
+                "{{paymentId}}"
+              ]
+            },
+            "description": "operationId: adminGetPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Resolve review without a note (expects 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('error code is VALIDATION_FAILED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_FAILED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"SUCCEEDED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payments/{{paymentId}}/resolve-review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payments",
+                "{{paymentId}}",
+                "resolve-review"
+              ]
+            },
+            "description": "operationId: resolvePaymentReview"
+          },
+          "response": []
+        },
+        {
+          "name": "Resolve review: keep the payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('payment succeeded', () => {",
+                  "      pm.expect(pm.response.json().status).to.eql('SUCCEEDED');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-admin-actor",
+                "value": "postman"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"SUCCEEDED\",\n  \"note\": \"Customer paid the rest in cash\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payments/{{paymentId}}/resolve-review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payments",
+                "{{paymentId}}",
+                "resolve-review"
+              ]
+            },
+            "description": "operationId: resolvePaymentReview"
+          },
+          "response": []
+        },
+        {
+          "name": "Resolve review again (expects 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test('error code is PAYMENT_NOT_IN_REVIEW', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('PAYMENT_NOT_IN_REVIEW');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"CANCELLED\",\n  \"note\": \"second decision\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payments/{{paymentId}}/resolve-review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payments",
+                "{{paymentId}}",
+                "resolve-review"
+              ]
+            },
+            "description": "operationId: resolvePaymentReview"
+          },
+          "response": []
+        },
+        {
+          "name": "Audit log of the review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('has the resolution with the note', () => {",
+                  "      const entry = pm.response.json().items[0];",
+                  "      pm.expect(entry.action).to.eql('payment.review_resolved');",
+                  "      pm.expect(entry.actor).to.eql('admin:postman');",
+                  "      pm.expect(entry.after.note).to.eql('Customer paid the rest in cash');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/audit-logs?entityType=payment&entityId={{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "entityType",
+                  "value": "payment"
+                },
+                {
+                  "key": "entityId",
+                  "value": "{{paymentId}}"
+                }
+              ]
+            },
+            "description": "operationId: listAuditLogs"
+          },
+          "response": []
+        },
+        {
+          "name": "Create app whose refunds stay pending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.environment.set('refundAppId', body.clientApp.id);",
+                  "    pm.environment.set('refundAppApiKey', body.apiKey.key);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman pending refunds {{$timestamp}}\",\n  \"initialApiKeyMode\": \"test\",\n  \"returnOrigins\": [\n    \"https://example.com\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps"
+              ]
+            },
+            "description": "operationId: createClientApp"
+          },
+          "response": []
+        },
+        {
+          "name": "Add fake connection that leaves refunds pending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"fake\",\n  \"mode\": \"test\",\n  \"credentials\": {\n    \"refunds\": \"pending\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{refundAppId}}/gateway-connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{refundAppId}}",
+                "gateway-connections"
+              ]
+            },
+            "description": "operationId: createGatewayConnection"
+          },
+          "response": []
+        },
+        {
+          "name": "Create payment (pending refunds app)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('externalOrderId', 'postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    ",
+                  "const json = pm.response.json();",
+                  "const payment = json.payment || json;",
+                  "pm.environment.set('paymentId', payment.id);",
+                  "const pending = payment.attempts.find((attempt) => attempt.status === 'PENDING');",
+                  "if (pending) {",
+                  "  pm.environment.set('attemptId', pending.id);",
+                  "  if (pending.provider === 'kashier') {",
+                  "    // The webhook simulator targets this real Kashier attempt.",
+                  "    pm.environment.set('kashierOrderReference', pending.id);",
+                  "  }",
+                  "  pm.environment.set('checkoutUrl', pending.checkoutUrl);",
+                  "  if (pending.checkoutUrl && pending.checkoutUrl.includes('/fake-gateway/sessions/')) {",
+                  "    pm.environment.set('fakeSessionId', pending.checkoutUrl.split('/sessions/')[1]);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{refundAppApiKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"amount\": 10000,\n  \"currency\": \"EGP\",\n  \"customer\": {\n    \"email\": \"customer@example.com\",\n    \"reference\": \"postman-customer\"\n  },\n  \"description\": \"Postman pending refund\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  },\n  \"returnUrl\": \"https://example.com/orders/done\",\n  \"provider\": \"fake\",\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ]
+            },
+            "description": "operationId: createPayment"
+          },
+          "response": []
+        },
+        {
+          "name": "Pay it (pending refunds app)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"success\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/fake-gateway/sessions/{{fakeSessionId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "fake-gateway",
+                "sessions",
+                "{{fakeSessionId}}",
+                "complete"
+              ]
+            },
+            "description": "operationId: completeFakeCheckout"
+          },
+          "response": []
+        },
+        {
+          "name": "Customer returns (pending refunds app)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 303', () => {",
+                  "  pm.response.to.have.status(303);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/checkout/return/{{attemptId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "checkout",
+                "return",
+                "{{attemptId}}"
+              ]
+            },
+            "description": "operationId: handleCheckoutReturn"
+          },
+          "response": []
+        },
+        {
+          "name": "Refund that stays pending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('refund is PENDING and the amount stays reserved', () => {",
+                  "      pm.expect(body.status).to.eql('PENDING');",
+                  "      pm.expect(body.payment.refundableAmount).to.eql(0);",
+                  "    });",
+                  "    pm.environment.set('pendingRefundId', body.refundId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{refundAppApiKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Customer cancelled\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                "{{paymentId}}",
+                "refunds"
+              ]
+            },
+            "description": "operationId: createRefund"
+          },
+          "response": []
+        },
+        {
+          "name": "Payments with a pending refund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('lists the payment', () => {",
+                  "      const ids = pm.response.json().items.map((payment) => payment.id);",
+                  "      pm.expect(ids).to.eql([pm.environment.get('paymentId')]);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payments?clientAppId={{refundAppId}}&hasPendingRefund=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "clientAppId",
+                  "value": "{{refundAppId}}"
+                },
+                {
+                  "key": "hasPendingRefund",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "operationId: adminListPayments"
+          },
+          "response": []
+        },
+        {
+          "name": "Settle the pending refund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('refund succeeded, payment refunded', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.status).to.eql('REFUNDED');",
+                  "      pm.expect(body.refunds[0].status).to.eql('SUCCEEDED');",
+                  "      pm.expect(body.refunds[0].providerRefundId).to.be.a('string');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-admin-actor",
+                "value": "postman"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"SUCCEEDED\",\n  \"note\": \"Shows as refunded at the gateway\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payments/{{paymentId}}/refunds/{{pendingRefundId}}/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payments",
+                "{{paymentId}}",
+                "refunds",
+                "{{pendingRefundId}}",
+                "resolve"
+              ]
+            },
+            "description": "operationId: resolvePendingRefund\n\nAfter checking the gateway dashboard. The fake gateway already gave a refund id, so none is typed in."
+          },
+          "response": []
+        },
+        {
+          "name": "Settle it again (expects 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test('error code is REFUND_NOT_PENDING', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('REFUND_NOT_PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"FAILED\",\n  \"note\": \"second decision\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payments/{{paymentId}}/refunds/{{pendingRefundId}}/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payments",
+                "{{paymentId}}",
+                "refunds",
+                "{{pendingRefundId}}",
+                "resolve"
+              ]
+            },
+            "description": "operationId: resolvePendingRefund"
           },
           "response": []
         }

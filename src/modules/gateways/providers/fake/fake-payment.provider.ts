@@ -33,14 +33,24 @@ export interface FakeSession {
   refundedMinor: number;
 }
 
+const BEHAVIOURS: readonly string[] = ['normal', 'unavailable'];
+const REFUND_BEHAVIOURS: readonly string[] = [
+  'normal',
+  'decline',
+  'pending',
+  'unavailable',
+];
+
 /**
  * A pretend gateway for local testing and e2e tests: no network, no real money.
  * Sessions live in memory (lost on restart). The "customer" pays through
  * FakePaymentProvider.complete(), which the Testing: Fake Gateway endpoints call.
  * Only registered when FAKE_PROVIDER_ENABLED=true, which env validation refuses in production.
  *
- * Credentials: {} for a normal gateway, or { "behaviour": "unavailable" } for one that always
- * fails with a retryable error, to test fallback between connections.
+ * Credentials: {} for a normal gateway. Optional switches for tests:
+ * - "behaviour": "unavailable": every checkout fails with a retryable error (tests fallback);
+ * - "refunds": "decline" | "pending" | "unavailable": every refund is declined, stays pending,
+ *   or gets no answer (outcome unknown).
  */
 export class FakePaymentProvider implements PaymentProviderPort {
   readonly name = 'fake';
@@ -58,24 +68,36 @@ export class FakePaymentProvider implements PaymentProviderPort {
       connectedAccounts: true,
       currencies: ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED'],
       methods: ['card'],
-      credentialFields: ['behaviour (optional: "normal" or "unavailable")'],
+      credentialFields: [
+        'behaviour (optional: "normal" or "unavailable")',
+        'refunds (optional: "normal", "decline", "pending" or "unavailable")',
+      ],
     };
   }
 
   validateCredentials(input: unknown): DecryptedCredentials {
     const value = (input ?? {}) as Record<string, unknown>;
     const behaviour = value['behaviour'] ?? 'normal';
+    const refunds = value['refunds'] ?? 'normal';
     if (
       typeof value !== 'object' ||
-      Object.keys(value).some((key) => key !== 'behaviour') ||
-      (behaviour !== 'normal' && behaviour !== 'unavailable')
+      Object.keys(value).some(
+        (key) => key !== 'behaviour' && key !== 'refunds',
+      ) ||
+      typeof behaviour !== 'string' ||
+      !BEHAVIOURS.includes(behaviour) ||
+      typeof refunds !== 'string' ||
+      !REFUND_BEHAVIOURS.includes(refunds)
     ) {
       throw new DomainError(
         'INVALID_CREDENTIALS',
-        'Fake gateway credentials are {} or { "behaviour": "unavailable" }',
+        'Fake gateway credentials are {}, optionally with "behaviour": "unavailable" and "refunds": "decline", "pending" or "unavailable"',
       );
     }
-    return { behaviour };
+    // Stored as given: "refunds" only when the admin set it.
+    return value['refunds'] === undefined
+      ? { behaviour }
+      : { behaviour, refunds };
   }
 
   createCheckout(
@@ -142,8 +164,32 @@ export class FakePaymentProvider implements PaymentProviderPort {
 
   refund(
     input: RefundInput,
-    _credentials: DecryptedCredentials,
+    credentials: DecryptedCredentials,
   ): Promise<ProviderRefundResult> {
+    switch (credentials['refunds']) {
+      case 'decline':
+        return Promise.resolve({
+          status: 'FAILED',
+          failureCode: 'FAKE_DECLINED',
+          failureMessage: 'Fake gateway declined the refund (configured)',
+          raw: { status: 'FAILED' },
+        });
+      case 'pending':
+        return Promise.resolve({
+          status: 'PENDING',
+          providerRefundId: `fake_refund_${randomUUID()}`,
+          raw: { status: 'PENDING' },
+        });
+      case 'unavailable':
+        return Promise.reject(
+          new ProviderRequestError(
+            'fake',
+            'Fake gateway did not answer the refund (configured); it may or may not have been made',
+            true,
+            { httpStatus: 504 },
+          ),
+        );
+    }
     const session = [...this.sessions.values()].find(
       (candidate) => candidate.providerOrderId === input.providerOrderId,
     );

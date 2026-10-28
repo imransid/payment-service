@@ -87,9 +87,15 @@ export interface RefundInput {
   reason?: string;
 }
 
+/**
+ * What the gateway said about a refund. PENDING: accepted but not finished (an admin settles it
+ * after checking the gateway). Errors where the outcome is unknown (timeout, 5xx) are thrown
+ * as retryable ProviderRequestErrors instead, because the refund may or may not have happened.
+ */
 export interface ProviderRefundResult {
   status: 'SUCCEEDED' | 'PENDING' | 'FAILED';
   providerRefundId?: string;
+  failureCode?: string;
   failureMessage?: string;
   raw: Record<string, unknown>;
 }

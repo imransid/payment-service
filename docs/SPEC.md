@@ -412,6 +412,15 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | Background jobs use `@nestjs/schedule`'s SchedulerRegistry through a shared `JobScheduler` (no overlap, `JOBS_ENABLED` switch, waits for running jobs on shutdown) | Interval comes from config at runtime; jobs stay plain classes with `runOnce()` so they can move to BullMQ later. |
 | 2026-10-28 | Prisma disconnects in `onApplicationShutdown`, and `main.ts` enables shutdown hooks | Running jobs finish before the database closes, also on SIGTERM. |
 | 2026-10-28 | Test webhook receiver (`/v1/testing/webhook-receiver`) behind the same `FAKE_PROVIDER_ENABLED` switch as the fake gateway | One switch for all local testing aids; production refuses it. |
+| 2026-10-28 | Kashier refunds use `PUT /v3/payment/refund/{orderId}` on the api host with the Kashier order id, Authorization only, body `{ apiOperation: "REFUND", reason?, transaction: { amount } }` (amount a number in major units, always sent); `targetTransactionId` not sent | Found in the docs (OpenAPI `refundOrder` and the refunds guide). OpenAPI requires `transaction`, the guide allows the amount for any refund, so sending it is valid under both. `targetTransactionId` is missing from the OpenAPI schema. |
+| 2026-10-28 | A refund is reserved as PENDING before the gateway call; 201 is returned with `status` SUCCEEDED, FAILED or PENDING | Concurrent refunds can never exceed the amount; the refund resource exists in every case, its status says what happened. |
+| 2026-10-28 | Gateway timeout or 5xx on a refund: the refund stays PENDING (amount reserved) and an admin settles it; Kashier 4xx means FAILED | After no answer the money may have moved. Treating it as FAILED could lead to refunding twice. A 4xx means Kashier refused, so nothing moved. |
+| 2026-10-28 | Unknown Kashier refund status words count as PENDING; `REFUNDED` and `PARTIALLY_REFUNDED` in `response.status` count as SUCCEEDED | Never settle on a word we do not know. The OpenAPI text says `response.status` can hold the order state. |
+| 2026-10-28 | Only `status`, `response.status` and `transactionId` of a refund answer are kept | The full answer has masked card data and bank details that are not needed. |
+| 2026-10-28 | Admin settles a pending refund (`POST /v1/admin/payments/:id/refunds/:refundId/resolve`): note required; SUCCEEDED needs a gateway refund id unless the gateway gave one; FAILED frees the amount | No documented Kashier endpoint to read a refund's status, so a human checks the dashboard. |
+| 2026-10-28 | Refund amount optional: without it, everything still refundable is refunded; a partial refund is any refund smaller than the payment amount | Simple for client apps; matches gateways that only allow full refunds. |
+| 2026-10-28 | Admin search `GET /v1/admin/payments` (client app, status, mode, order id, `hasPendingRefund`) and `GET /v1/admin/payments/:id` with gateway references | Admins need the gateway ids to look payments up in the gateway dashboard; client apps never see them. |
+| 2026-10-28 | Fake gateway credential switch `refunds`: `decline`, `pending`, `unavailable` | Every refund outcome can be tested without real money. |
 
 ## 15. Open questions
 
@@ -422,4 +431,8 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | Kashier: who refunds a connected-account payment, and where that money settles. Not documented. | Ask Kashier |
 | Kashier: is `connectedAccount` an object `{ merchantId }` (guide) or a string (OpenAPI) on POST /v3/payment/sessions? | Ask Kashier |
 | Kashier: a published example of the get-session-payment response for PAID (amount format, orderId). Only PENDING is documented. | Ask Kashier |
-| Exact Kashier refund endpoint and fields. | Phase 10 |
+| ~~Exact Kashier refund endpoint and fields.~~ Answered in Phase 10: `PUT /v3/payment/refund/{orderId}` (see decision log and docs/learning/phase-10-refunds.md). | Done |
+| Kashier: what a refund FAILURE means. The refunds guide says "No money moved"; OpenAPI says "your account is credited with the refund amount". We follow the guide. | Ask Kashier |
+| Kashier: for a full refund, send `transaction: {}`, no `transaction`, or the full amount? We send the full amount. | Ask Kashier |
+| Kashier: payload of `refund` / `partial_refund` webhooks (no example published), so they could settle PENDING refunds automatically. | Ask Kashier |
+| Kashier: an endpoint to read one refund's status (for PENDING refunds). Not found in the docs. | Ask Kashier |

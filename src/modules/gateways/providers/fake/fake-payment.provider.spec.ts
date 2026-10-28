@@ -129,7 +129,7 @@ describe('FakePaymentProvider', () => {
     expect((await refund(1)).status).toBe('FAILED');
   });
 
-  it('accepts only its two credential shapes', () => {
+  it('accepts only its documented credential switches', () => {
     const { fake } = setup();
 
     expect(fake.validateCredentials({})).toEqual({ behaviour: 'normal' });
@@ -138,5 +138,47 @@ describe('FakePaymentProvider', () => {
     });
     expect(() => fake.validateCredentials({ secretKey: 'x' })).toThrow();
     expect(() => fake.validateCredentials({ behaviour: 'broken' })).toThrow();
+    expect(fake.validateCredentials({ refunds: 'pending' })).toEqual({
+      behaviour: 'normal',
+      refunds: 'pending',
+    });
+    expect(() => fake.validateCredentials({ refunds: 'sometimes' })).toThrow();
+    expect(() => fake.validateCredentials({ refunds: 1 })).toThrow();
+  });
+
+  describe('configured refund outcomes', () => {
+    const refundWith = (refunds: string) => {
+      const { fake } = setup();
+      return fake.refund(
+        {
+          mode: 'test',
+          refundId: 'r',
+          providerOrderId: 'any',
+          providerTransactionId: null,
+          amount: Money.ofMinor(100, 'EGP'),
+        },
+        { behaviour: 'normal', refunds },
+      );
+    };
+
+    it('declines every refund with "decline"', async () => {
+      expect(await refundWith('decline')).toMatchObject({
+        status: 'FAILED',
+        failureCode: 'FAKE_DECLINED',
+      });
+    });
+
+    it('leaves every refund pending with "pending"', async () => {
+      expect(await refundWith('pending')).toMatchObject({
+        status: 'PENDING',
+        providerRefundId: expect.stringMatching(/^fake_refund_/),
+      });
+    });
+
+    it('gives no answer with "unavailable" (a retryable error: outcome unknown)', async () => {
+      const error = await refundWith('unavailable').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ProviderRequestError);
+      expect((error as ProviderRequestError).retryable).toBe(true);
+    });
   });
 });

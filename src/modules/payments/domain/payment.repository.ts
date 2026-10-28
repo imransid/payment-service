@@ -1,4 +1,17 @@
 import type { Payment } from './payment.js';
+import type { PaymentStatus } from './payment-status.js';
+
+/** Filters for the admin payment search. All optional; results are newest first. */
+export interface PaymentSearchFilter {
+  clientAppId?: string;
+  status?: PaymentStatus;
+  mode?: 'test' | 'live';
+  externalOrderId?: string;
+  /** Only payments with a refund stuck in PENDING (waiting for an admin). */
+  hasPendingRefund?: boolean;
+  limit: number;
+  offset: number;
+}
 
 /**
  * Port for storing payments. The Prisma implementation lives in infrastructure/.
@@ -27,6 +40,11 @@ export abstract class PaymentRepository {
   abstract findByProviderReference(
     providerReference: string,
   ): Promise<Payment | null>;
+
+  /** Admin search across all client apps. */
+  abstract search(
+    filter: PaymentSearchFilter,
+  ): Promise<{ items: Payment[]; total: number }>;
 
   /** Keeps the gateway's last answer for an attempt (secrets already removed), for debugging. */
   abstract recordProviderResponse(

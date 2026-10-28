@@ -1,5 +1,13 @@
 import type { Payment } from '../domain/payment.js';
-import type { CreatePaymentResponseDto, PaymentDto } from './payment.dto.js';
+import type { PaymentAttempt } from '../domain/payment-attempt.js';
+import type { Refund } from '../domain/refund.js';
+import type { AdminPaymentDto } from './admin-payment.dto.js';
+import type {
+  CreatePaymentResponseDto,
+  PaymentAttemptDto,
+  PaymentDto,
+  PaymentRefundDto,
+} from './payment.dto.js';
 
 // Field by field on purpose: gateway raw responses, credentials and internal ids never reach a client.
 
@@ -33,29 +41,59 @@ export function toPaymentDto(payment: Payment): PaymentDto {
     refundedAmount: payment.refundedAmount.amountMinor,
     refundableAmount: payment.refundableAmount.amountMinor,
     reviewReason: payment.reviewReason,
-    attempts: payment.attempts.map((attempt) => ({
-      id: attempt.id,
-      provider: attempt.provider,
-      status: attempt.status,
-      checkoutUrl: attempt.checkoutUrl,
-      expiresAt: attempt.expiresAt,
-      failureCode: attempt.failureCode,
-      failureMessage: attempt.failureMessage,
-      createdAt: attempt.createdAt,
-    })),
-    refunds: payment.refunds.map((refund) => ({
-      id: refund.id,
-      amount: refund.amount.amountMinor,
-      currency: refund.amount.currency.code,
-      status: refund.status,
-      reason: refund.reason,
-      isExternal: refund.isExternal,
-      failureMessage: refund.failureMessage,
-      createdAt: refund.createdAt,
-    })),
+    attempts: payment.attempts.map(toAttemptDto),
+    refunds: payment.refunds.map(toRefundDto),
     createdAt: payment.createdAt,
     updatedAt: payment.updatedAt,
   };
+}
+
+export function toAttemptDto(attempt: PaymentAttempt): PaymentAttemptDto {
+  return {
+    id: attempt.id,
+    provider: attempt.provider,
+    status: attempt.status,
+    checkoutUrl: attempt.checkoutUrl,
+    expiresAt: attempt.expiresAt,
+    failureCode: attempt.failureCode,
+    failureMessage: attempt.failureMessage,
+    createdAt: attempt.createdAt,
+  };
+}
+
+export function toRefundDto(refund: Refund): PaymentRefundDto {
+  return {
+    id: refund.id,
+    amount: refund.amount.amountMinor,
+    currency: refund.amount.currency.code,
+    status: refund.status,
+    reason: refund.reason,
+    isExternal: refund.isExternal,
+    failureMessage: refund.failureMessage,
+    createdAt: refund.createdAt,
+  };
+}
+
+/** Admins also see the client app and the gateway references, to look the payment up at the gateway. */
+export function toAdminPaymentDto(payment: Payment): AdminPaymentDto {
+  return Object.assign(toPaymentDto(payment), {
+    clientAppId: payment.clientAppId,
+    attempts: payment.attempts.map((attempt) =>
+      Object.assign(toAttemptDto(attempt), {
+        gatewayConnectionId: attempt.gatewayConnectionId,
+        providerReference: attempt.providerReference,
+        providerSessionId: attempt.providerSessionId,
+        providerOrderId: attempt.providerOrderId,
+        providerTransactionId: attempt.providerTransactionId,
+      }),
+    ),
+    refunds: payment.refunds.map((refund) =>
+      Object.assign(toRefundDto(refund), {
+        providerRefundId: refund.providerRefundId,
+        failureCode: refund.failureCode,
+      }),
+    ),
+  });
 }
 
 export function toCreatePaymentResponse(

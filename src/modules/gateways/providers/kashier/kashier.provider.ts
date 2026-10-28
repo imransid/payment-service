@@ -26,6 +26,10 @@ import {
   kashierCredentials,
   validateKashierCredentials,
 } from './kashier-credentials.js';
+import {
+  kashierRefundBody,
+  parseKashierRefundResponse,
+} from './kashier-refund.js';
 import { mapKashierSessionStatus } from './kashier-status.js';
 import {
   KASHIER_SIGNATURE_HEADER,
@@ -181,14 +185,66 @@ export class KashierPaymentProvider implements PaymentProviderPort {
     };
   }
 
-  // Implemented in Phase 10 (refunds).
-  refund(
-    _input: RefundInput,
-    _credentials: DecryptedCredentials,
+  /**
+   * PUT /v3/payment/refund/{orderId} (OpenAPI refundOrder): refunds all or part of a paid order.
+   * The path takes the Kashier order id, not our reference or the session id. Authorization only
+   * (no api-key); the secret key's role needs the refund permission.
+   * - 2xx: read the answer (SUCCEEDED, FAILED or PENDING).
+   * - 4xx: Kashier refused, no money moved: FAILED with Kashier's message.
+   * - 5xx or no answer: the refund may or may not have happened, so a retryable error is thrown
+   *   and the refund stays PENDING for an admin to check. Never retried here.
+   */
+  async refund(
+    input: RefundInput,
+    credentials: DecryptedCredentials,
   ): Promise<ProviderRefundResult> {
-    return Promise.reject(
-      new ProviderRequestError(this.name, 'Not implemented yet', false),
-    );
+    if (!input.providerOrderId) {
+      throw new ProviderRequestError(
+        this.name,
+        'This payment has no Kashier order id, so it cannot be refunded through the API',
+        false,
+      );
+    }
+    const creds = kashierCredentials(credentials);
+    let response: HttpResponse;
+    try {
+      response = await this.http.send({
+        method: 'PUT',
+        url: `${this.baseUrls[input.mode]}/v3/payment/refund/${encodeURIComponent(input.providerOrderId)}`,
+        headers: authHeaders(creds, false),
+        json: kashierRefundBody(input.amount, input.reason),
+        timeoutMs: 30_000,
+      });
+    } catch (error) {
+      if (error instanceof HttpTransportError) {
+        throw new ProviderRequestError(
+          this.name,
+          `Kashier did not answer the refund (${error.kind}); it may or may not have been made`,
+          true,
+        );
+      }
+      throw error;
+    }
+    if (response.status >= 500) {
+      throw new ProviderRequestError(
+        this.name,
+        `Kashier failed while refunding (HTTP ${response.status}); it may or may not have been made`,
+        true,
+        { httpStatus: response.status },
+      );
+    }
+    if (response.status >= 400) {
+      return {
+        status: 'FAILED',
+        failureCode: `KASHIER_HTTP_${response.status}`,
+        failureMessage:
+          response.status === 401
+            ? 'Kashier refused the secret key for refunds (HTTP 401): its role needs the refund permission'
+            : `Kashier refused the refund (HTTP ${response.status}): ${safeErrorMessage(response.body)}`,
+        raw: { httpStatus: response.status },
+      };
+    }
+    return parseKashierRefundResponse(response.body);
   }
 
   /** HMAC-SHA256 of the signed fields with the Payment API Key, against x-kashier-signature. */

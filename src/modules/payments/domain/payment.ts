@@ -532,6 +532,65 @@ export class Payment extends AggregateRoot<PaymentDomainEvent> {
     });
   }
 
+  /** The gateway accepted the refund but has not finished it: it stays PENDING, with the gateway's reference. */
+  recordRefundReference(
+    refundId: string,
+    providerRefundId: string,
+    now: Date,
+  ): void {
+    const refund = this.findRefund(refundId);
+    if (refund.status !== 'PENDING') return;
+    refund.recordProviderRefundId(providerRefundId);
+    this.touch(now);
+  }
+
+  /**
+   * An admin settles a refund stuck in PENDING (the gateway said "pending" or never answered),
+   * after checking the gateway dashboard. A note is always required. SUCCEEDED needs the gateway's
+   * refund reference, unless the gateway already gave one.
+   */
+  resolvePendingRefund(
+    refundId: string,
+    input: {
+      outcome: 'SUCCEEDED' | 'FAILED';
+      note: string;
+      gatewayRefundReference?: string;
+    },
+    now: Date,
+  ): void {
+    const refund = this.findRefund(refundId);
+    if (refund.status !== 'PENDING') {
+      throw new DomainError(
+        'REFUND_NOT_PENDING',
+        `Only a PENDING refund can be resolved (this one is ${refund.status})`,
+      );
+    }
+    const note = input.note.trim();
+    if (!note) {
+      throw new DomainError(
+        'RESOLUTION_NOTE_REQUIRED',
+        'A reason note is required',
+      );
+    }
+    if (input.outcome === 'FAILED') {
+      this.failRefund(
+        refundId,
+        { code: 'RESOLVED_BY_ADMIN', message: note },
+        now,
+      );
+      return;
+    }
+    const reference =
+      input.gatewayRefundReference?.trim() || refund.providerRefundId;
+    if (!reference) {
+      throw new DomainError(
+        'GATEWAY_REFUND_REFERENCE_REQUIRED',
+        'Confirming a refund needs the refund reference from the gateway',
+      );
+    }
+    this.completeRefund(refundId, reference, now);
+  }
+
   // --- Review ---
 
   /**

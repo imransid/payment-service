@@ -36,9 +36,9 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 6 | Kashier adapter | done | 429f981 |
 | 7 | Create payment, idempotency, return URL | done | a9a91f1 |
 | 8 | Inbound webhooks | done | 174f117 |
-| 9 | Outbox and outbound webhooks | done | see git log |
-| 10 | Refunds | in progress | |
-| 11 | Reconciliation and cleanup jobs | todo | |
+| 9 | Outbox and outbound webhooks | done | 143ee99 |
+| 10 | Refunds | done | see git log |
+| 11 | Reconciliation and cleanup jobs | in progress | |
 | 12 | Hardening | todo | |
 
 ## Gate results
@@ -47,6 +47,7 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 |-------|-----------|-----------|---------|
 | 8 | 350 passed | 84 passed, 1 skipped (live Kashier, no keys) | 160 assertions, 0 failed |
 | 9 | 394 passed | 105 passed, 1 skipped (live Kashier, no keys) | 67 requests, 201 assertions, 0 failed |
+| 10 | 424 passed | 130 passed, 1 skipped (live Kashier, no keys) | 97 requests, 285 assertions, 0 failed |
 
 ## Decisions made during the run
 
@@ -59,6 +60,7 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 - Docker Postgres moved to host port 5434: 5433 belongs to another project's container (`bpos-postgres`).
 - Kashier research is done. Report: scratchpad `kashier-research/report.md` (copied into `test/fixtures/kashier/` in Phase 6). Key facts: refund endpoint exists (`PUT /v3/payment/refund/{orderId}`, Kashier order id), webhooks have no session id (match on `merchantOrderId`), status call returns `{message, data}` with session statuses, test expiry 06/25 approves.
 - Phase 9: `OUTBOX_MAX_ATTEMPTS` default raised from 8 to 12 (about 5.5 hours of retries). Prisma now disconnects in `onApplicationShutdown` and `main.ts` enables shutdown hooks, so jobs finish before the database closes. Full list in SPEC section 14.
+- Phase 10: the Kashier refund endpoint was found in the docs, so refunds are built (not blocked). A refund with no answer from the gateway stays PENDING for an admin to settle (never FAILED, to avoid refunding twice). An earlier turn's two file writes were declined by mistake; Rafa confirmed and the run continued.
 - Test database: the e2e setup no longer resets it. An attempt to pass Prisma's AI-agent consent variable was blocked by the permission system (correctly: an agent must not assert consent on its own). The setup now creates `payment_service_test` if missing and runs `prisma migrate deploy` (non-destructive); tests use unique data. Run the gate with plain `npm run gate`. Never set PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION.
 
 ## Blocked or skipped
@@ -67,9 +69,7 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-Phase 10: refunds.
-- Read the Kashier refund facts first: scratchpad `kashier-research/report.md` section e and `test/fixtures/kashier/` (`PUT /v3/payment/refund/{orderId}` on the api host, Kashier order id from the attempt's `providerOrderId`, body `{ apiOperation: "REFUND", reason?, transaction: { amount?, targetTransactionId? } }`, response `{ response: { status, transactionId, ... }, messages, status }`, refund status SUCCESS, FAILURE or PENDING). List every field with its source in `docs/learning/phase-10-refunds.md`.
-- `KashierPaymentProvider.refund()` (still "Not implemented yet"), fake provider refund, `refunds` capability flags.
-- `POST /v1/payments/:id/refunds` (`createRefund`, `@Idempotent()`, Refunds tag), `GET /v1/payments/:id/refunds/:refundId`; domain `requestRefund`, `completeRefund`, `failRefund` already exist; outbox events PaymentRefunded and RefundFailed.
-- Admin: Payments: list or search payments across apps, resolve-review (`SUCCEEDED`, `CANCELLED`, `REFUNDED` with gateway refund reference), audit logged.
-- Postman "03 Refunds" (full, partial, too much), admin payment requests; e2e and unit tests; learning doc; SPEC decisions; resolve the "Exact Kashier refund endpoint" open question; gate; commit `Phase 10: refunds`.
+Phase 11: reconciliation and cleanup jobs (`src/modules/reconciliation/`).
+- Reconciliation job (`runOnce`, scheduled with the shared `JobScheduler`): PENDING attempts older than `RECONCILE_AFTER_MINUTES` whose `lastCheckedAt` is older than the check interval, oldest first, batch limit; ask the gateway through `PaymentStatusSync.syncAttempt`, set `lastCheckedAt`; attempts past `expiresAt` that the gateway still calls pending (or that never reached a gateway) become EXPIRED. Gateway errors are logged and retried next run.
+- Cleanup job: delete idempotency records past their expiry and raw provider webhook events older than `WEBHOOK_EVENT_RETENTION_DAYS` (keep events still linked to payments? decide and log), delivered outbox rows older than retention.
+- Config in env.validation, .env.example and vitest.config.e2e.ts; fake clock unit tests; e2e with runOnce; learning doc; SPEC; gate; commit `Phase 11: reconciliation and cleanup jobs`.

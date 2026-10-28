@@ -308,6 +308,197 @@ describe('KashierPaymentProvider (contract)', () => {
     });
   });
 
+  describe('refund', () => {
+    const refundInput = (amountMinor = 300, reason?: string) => ({
+      mode: 'test' as const,
+      refundId: 'ref_1',
+      providerOrderId: '93c799ea-ae6c-485c-bf36-a385acbb8c13',
+      providerTransactionId: null,
+      amount: Money.ofMinor(amountMinor, 'EGP'),
+      reason,
+    });
+
+    function refundAnswer(responseStatus: string, outer = 'SUCCESS') {
+      const body = fixture('refund-response.json');
+      return {
+        status: 200,
+        body: {
+          ...body,
+          status: outer,
+          response: {
+            ...(body['response'] as object),
+            status: responseStatus,
+          },
+        },
+      };
+    }
+
+    it('sends the documented body to PUT /v3/payment/refund/{orderId}, with Authorization only', async () => {
+      const { kashier, calls } = kashierWith([
+        { status: 200, body: fixture('refund-response.json') },
+      ]);
+
+      await kashier.refund(refundInput(300, 'any reason'), CREDENTIALS);
+
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.method).toBe('PUT');
+      expect(calls[0]?.url).toBe(
+        'https://test-api.kashier.io/v3/payment/refund/93c799ea-ae6c-485c-bf36-a385acbb8c13',
+      );
+      expect(calls[0]?.body).toEqual(fixture('refund-request.json'));
+      expect(calls[0]?.headers['authorization']).toBe('test-secret-key');
+      expect(calls[0]?.headers['api-key']).toBeUndefined();
+    });
+
+    it('sends a full refund as the full amount in major units, and no reason when none is given', async () => {
+      const { kashier, calls } = kashierWith([
+        { status: 200, body: fixture('refund-response.json') },
+      ]);
+
+      await kashier.refund(refundInput(10050), CREDENTIALS);
+
+      expect(calls[0]?.body).toEqual({
+        apiOperation: 'REFUND',
+        transaction: { amount: 100.5 },
+      });
+    });
+
+    it('uses the live host for live payments', async () => {
+      const { kashier, calls } = kashierWith([
+        { status: 200, body: fixture('refund-response.json') },
+      ]);
+
+      await kashier.refund({ ...refundInput(), mode: 'live' }, CREDENTIALS);
+
+      expect(calls[0]?.url).toMatch(
+        /^https:\/\/api\.kashier\.io\/v3\/payment\/refund\//,
+      );
+    });
+
+    it('reads the documented example as SUCCEEDED with the refund transaction id', async () => {
+      const { kashier } = kashierWith([
+        { status: 200, body: fixture('refund-response.json') },
+      ]);
+
+      const result = await kashier.refund(refundInput(), CREDENTIALS);
+
+      expect(result).toMatchObject({
+        status: 'SUCCEEDED',
+        providerRefundId: 'TX-69827599',
+      });
+      // Only a few fields are kept: the full answer has masked card data and bank details.
+      expect(result.raw).toEqual({
+        status: 'SUCCESS',
+        responseStatus: 'SUCCESS',
+        transactionId: 'TX-69827599',
+      });
+    });
+
+    it.each(['REFUNDED', 'PARTIALLY_REFUNDED'])(
+      'reads the order state %s in response.status (OpenAPI wording) as SUCCEEDED',
+      async (state) => {
+        const { kashier } = kashierWith([refundAnswer(state)]);
+
+        const result = await kashier.refund(refundInput(), CREDENTIALS);
+
+        expect(result.status).toBe('SUCCEEDED');
+      },
+    );
+
+    it('reads FAILURE as FAILED with the message from Kashier', async () => {
+      const answer = refundAnswer('FAILURE');
+      Object.assign(answer.body, {
+        messages: { en: 'Refund declined by the bank', ar: '...' },
+      });
+      Object.assign(answer.body.response, { gatewayCode: 'DECLINED' });
+      const { kashier } = kashierWith([answer]);
+
+      const result = await kashier.refund(refundInput(), CREDENTIALS);
+
+      expect(result).toMatchObject({
+        status: 'FAILED',
+        failureCode: 'KASHIER_DECLINED',
+        failureMessage: 'Refund declined by the bank',
+      });
+    });
+
+    it.each([
+      ['PENDING', 'SUCCESS'],
+      ['SOMETHING_NEW', 'SUCCESS'],
+      ['SUCCESS', 'SOMETHING_NEW'],
+    ])(
+      'reads response.status %s (top-level %s) as PENDING: never settled on an unknown word',
+      async (inner, outer) => {
+        const { kashier } = kashierWith([refundAnswer(inner, outer)]);
+
+        const result = await kashier.refund(refundInput(), CREDENTIALS);
+
+        expect(result.status).toBe('PENDING');
+      },
+    );
+
+    it('turns a 4xx into FAILED with the message from Kashier (no money moved)', async () => {
+      const { kashier } = kashierWith([
+        {
+          status: 400,
+          body: { messages: { en: 'Transaction already refunded' } },
+        },
+      ]);
+
+      const result = await kashier.refund(refundInput(), CREDENTIALS);
+
+      expect(result).toMatchObject({
+        status: 'FAILED',
+        failureCode: 'KASHIER_HTTP_400',
+        failureMessage: expect.stringContaining('Transaction already refunded'),
+      });
+    });
+
+    it('explains a 401: the secret key needs the refund permission', async () => {
+      const { kashier } = kashierWith([{ status: 401, body: {} }]);
+
+      const result = await kashier.refund(refundInput(), CREDENTIALS);
+
+      expect(result.failureMessage).toMatch(/refund permission/);
+    });
+
+    it.each([
+      ['a 5xx', { status: 502, body: {} }],
+      [
+        'a timeout',
+        Object.assign(new Error('timed out'), { name: 'TimeoutError' }),
+      ],
+    ])(
+      'throws a retryable error on %s (outcome unknown) and never retries the PUT',
+      async (_label, answer) => {
+        const { kashier, calls } = kashierWith([answer, answer]);
+
+        const error = await kashier
+          .refund(refundInput(), CREDENTIALS)
+          .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ProviderRequestError);
+        expect((error as ProviderRequestError).retryable).toBe(true);
+        expect((error as ProviderRequestError).message).toMatch(
+          /may or may not have been made/,
+        );
+        expect(calls).toHaveLength(1);
+      },
+    );
+
+    it('refuses without a Kashier order id, without calling Kashier', async () => {
+      const { kashier, calls } = kashierWith([]);
+
+      const error = await kashier
+        .refund({ ...refundInput(), providerOrderId: null }, CREDENTIALS)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ProviderRequestError);
+      expect((error as ProviderRequestError).retryable).toBe(false);
+      expect(calls).toHaveLength(0);
+    });
+  });
+
   describe('session status mapping', () => {
     it.each([
       ['CREATED', 'PENDING'],

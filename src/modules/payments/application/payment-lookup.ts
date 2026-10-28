@@ -20,6 +20,18 @@ export async function loadPaymentForClient(
   return payment;
 }
 
+/** Loads any payment, for admin actions (no tenant scope: admins see every client app). */
+export async function loadPaymentForAdmin(
+  repository: PaymentRepository,
+  paymentId: string,
+): Promise<Payment> {
+  const payment = await repository.findById(paymentId);
+  if (!payment) {
+    throw new DomainError('PAYMENT_NOT_FOUND', 'Payment not found');
+  }
+  return payment;
+}
+
 /**
  * Runs a load-change-save step again when another worker saved the same payment first
  * (optimistic locking). Each try reloads, so the change is applied to the latest state.

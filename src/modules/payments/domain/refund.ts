@@ -62,6 +62,11 @@ export class Refund {
       providerRefundId ?? this.props.providerRefundId;
   }
 
+  /** The gateway's reference for a refund it accepted but has not finished. */
+  recordProviderRefundId(providerRefundId: string): void {
+    this.props.providerRefundId = providerRefundId;
+  }
+
   markFailed(failure: { code?: string; message?: string }): void {
     this.props.status = 'FAILED';
     this.props.failureCode = failure.code ?? null;

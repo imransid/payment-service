@@ -551,6 +551,135 @@ describe('Payment', () => {
       expect(eventTypes(payment)).toEqual([]);
     });
 
+    it('keeps a refund the gateway has not finished PENDING, with its reference', () => {
+      const payment = paidPayment();
+      const pending = refund(payment, 4000);
+
+      payment.recordRefundReference(pending.id, 'kr_pending', later(6));
+
+      expect(payment.findRefund(pending.id)).toMatchObject({
+        status: 'PENDING',
+        providerRefundId: 'kr_pending',
+      });
+      expect(payment.status).toBe('SUCCEEDED');
+      expect(payment.refundableAmount.amountMinor).toBe(6000);
+      expect(eventTypes(payment)).toEqual([]);
+    });
+
+    describe('admin settles a pending refund', () => {
+      it('confirms it with the gateway reference: the payment is refunded', () => {
+        const payment = paidPayment();
+        const pending = refund(payment, 10000);
+
+        payment.resolvePendingRefund(
+          pending.id,
+          {
+            outcome: 'SUCCEEDED',
+            note: 'Seen in the Kashier dashboard',
+            gatewayRefundReference: ' TX-1 ',
+          },
+          later(8),
+        );
+
+        expect(payment.findRefund(pending.id)).toMatchObject({
+          status: 'SUCCEEDED',
+          providerRefundId: 'TX-1',
+        });
+        expect(payment.status).toBe('REFUNDED');
+        expect(eventTypes(payment)).toEqual(['PaymentRefunded']);
+      });
+
+      it('uses the reference the gateway already gave when none is entered', () => {
+        const payment = paidPayment();
+        const pending = refund(payment, 4000);
+        payment.recordRefundReference(pending.id, 'kr_pending', later(6));
+
+        payment.resolvePendingRefund(
+          pending.id,
+          { outcome: 'SUCCEEDED', note: 'Done at the gateway' },
+          later(8),
+        );
+
+        expect(payment.findRefund(pending.id).providerRefundId).toBe(
+          'kr_pending',
+        );
+        expect(payment.status).toBe('PARTIALLY_REFUNDED');
+      });
+
+      it('needs a gateway reference to confirm a refund that has none', () => {
+        const payment = paidPayment();
+        const pending = refund(payment, 4000);
+
+        expect(
+          codeOf(() =>
+            payment.resolvePendingRefund(
+              pending.id,
+              {
+                outcome: 'SUCCEEDED',
+                note: 'Done',
+                gatewayRefundReference: ' ',
+              },
+              later(8),
+            ),
+          ),
+        ).toBe('GATEWAY_REFUND_REFERENCE_REQUIRED');
+      });
+
+      it('marks it FAILED with the note, and frees the amount again', () => {
+        const payment = paidPayment();
+        const pending = refund(payment, 10000);
+
+        payment.resolvePendingRefund(
+          pending.id,
+          { outcome: 'FAILED', note: 'Not in the Kashier dashboard' },
+          later(8),
+        );
+
+        expect(payment.findRefund(pending.id)).toMatchObject({
+          status: 'FAILED',
+          failureCode: 'RESOLVED_BY_ADMIN',
+          failureMessage: 'Not in the Kashier dashboard',
+        });
+        expect(payment.status).toBe('SUCCEEDED');
+        expect(payment.refundableAmount.amountMinor).toBe(10000);
+        expect(eventTypes(payment)).toEqual(['RefundFailed']);
+      });
+
+      it('requires a note, and refuses a refund that is not pending', () => {
+        const payment = paidPayment();
+        const pending = refund(payment, 1000);
+        expect(
+          codeOf(() =>
+            payment.resolvePendingRefund(
+              pending.id,
+              { outcome: 'FAILED', note: '  ' },
+              later(8),
+            ),
+          ),
+        ).toBe('RESOLUTION_NOTE_REQUIRED');
+
+        payment.completeRefund(pending.id, 'kr_1', later(9));
+        expect(
+          codeOf(() =>
+            payment.resolvePendingRefund(
+              pending.id,
+              { outcome: 'FAILED', note: 'late' },
+              later(10),
+            ),
+          ),
+        ).toBe('REFUND_NOT_PENDING');
+        expect(
+          codeOf(() =>
+            payment.resolvePendingRefund(
+              'nope',
+              { outcome: 'FAILED', note: 'x' },
+              later(10),
+            ),
+          ),
+        ).toBe('REFUND_NOT_FOUND');
+      });
+    });
+
     it('refuses zero, other currencies and unpaid payments', () => {
       const payment = paidPayment();
       expect(codeOf(() => refund(payment, 0))).toBe('INVALID_REFUND_AMOUNT');
