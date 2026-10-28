@@ -62,6 +62,26 @@ export class AppConfig {
     return this.config.get('CHECKOUT_TTL_MINUTES', { infer: true });
   }
 
+  get jobsEnabled(): boolean {
+    return this.config.get('JOBS_ENABLED', { infer: true });
+  }
+
+  get outbox(): {
+    intervalSeconds: number;
+    batchSize: number;
+    maxAttempts: number;
+    webhookTimeoutMs: number;
+  } {
+    return {
+      intervalSeconds: this.config.get('OUTBOX_INTERVAL_SECONDS', {
+        infer: true,
+      }),
+      batchSize: this.config.get('OUTBOX_BATCH_SIZE', { infer: true }),
+      maxAttempts: this.config.get('OUTBOX_MAX_ATTEMPTS', { infer: true }),
+      webhookTimeoutMs: this.config.get('WEBHOOK_TIMEOUT_MS', { infer: true }),
+    };
+  }
+
   get fakeProviderEnabled(): boolean {
     return this.config.get('FAKE_PROVIDER_ENABLED', { infer: true });
   }

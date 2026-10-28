@@ -35,11 +35,18 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 | 5 | Payment domain | done | 8e62b20 |
 | 6 | Kashier adapter | done | 429f981 |
 | 7 | Create payment, idempotency, return URL | done | a9a91f1 |
-| 8 | Inbound webhooks | done | see git log |
-| 9 | Outbox and outbound webhooks | in progress | |
-| 10 | Refunds | todo | |
+| 8 | Inbound webhooks | done | 174f117 |
+| 9 | Outbox and outbound webhooks | done | see git log |
+| 10 | Refunds | in progress | |
 | 11 | Reconciliation and cleanup jobs | todo | |
 | 12 | Hardening | todo | |
+
+## Gate results
+
+| Phase | Unit tests | E2E tests | Postman |
+|-------|-----------|-----------|---------|
+| 8 | 350 passed | 84 passed, 1 skipped (live Kashier, no keys) | 160 assertions, 0 failed |
+| 9 | 394 passed | 105 passed, 1 skipped (live Kashier, no keys) | 67 requests, 201 assertions, 0 failed |
 
 ## Decisions made during the run
 
@@ -51,6 +58,7 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 - Docker Postgres moved to host port 5434: 5433 belongs to another project's container (`bpos-postgres`).
 - Kashier research is done. Report: scratchpad `kashier-research/report.md` (copied into `test/fixtures/kashier/` in Phase 6). Key facts: refund endpoint exists (`PUT /v3/payment/refund/{orderId}`, Kashier order id), webhooks have no session id (match on `merchantOrderId`), status call returns `{message, data}` with session statuses, test expiry 06/25 approves.
+- Phase 9: `OUTBOX_MAX_ATTEMPTS` default raised from 8 to 12 (about 5.5 hours of retries). Prisma now disconnects in `onApplicationShutdown` and `main.ts` enables shutdown hooks, so jobs finish before the database closes. Full list in SPEC section 14.
 - Test database: the e2e setup no longer resets it. An attempt to pass Prisma's AI-agent consent variable was blocked by the permission system (correctly: an agent must not assert consent on its own). The setup now creates `payment_service_test` if missing and runs `prisma migrate deploy` (non-destructive); tests use unique data. Run the gate with plain `npm run gate`. Never set PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION.
 
 ## Blocked or skipped
@@ -59,4 +67,9 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 
 ## Next step
 
-Phase 9: notifications module. Client webhook endpoint admin (PUT url, signing secret shown once, rotate secret, GET, disable) stored encrypted with aad client-webhook-endpoint:<id>. Outbox relay (job class with runOnce, scheduled with @nestjs/schedule Interval, JOBS_ENABLED flag off in e2e): claim due PENDING rows with FOR UPDATE SKIP LOCKED and a lease (nextAttemptAt += lease), POST {id,type,createdAt,data} signed HMAC-SHA256 over `${timestamp}.${body}` with headers x-payment-signature (v1=hex), x-payment-timestamp, x-payment-event-id; record WebhookDelivery; backoff 30s*2^n capped 1h with max attempts OUTBOX_MAX_ATTEMPTS (default 8) then FAILED; no endpoint means SKIPPED. Admin: list deliveries/events, get one, resend now. Testing webhook receiver (fake module, local only) that verifies signatures so Postman can check deliveries.
+Phase 10: refunds.
+- Read the Kashier refund facts first: scratchpad `kashier-research/report.md` section e and `test/fixtures/kashier/` (`PUT /v3/payment/refund/{orderId}` on the api host, Kashier order id from the attempt's `providerOrderId`, body `{ apiOperation: "REFUND", reason?, transaction: { amount?, targetTransactionId? } }`, response `{ response: { status, transactionId, ... }, messages, status }`, refund status SUCCESS, FAILURE or PENDING). List every field with its source in `docs/learning/phase-10-refunds.md`.
+- `KashierPaymentProvider.refund()` (still "Not implemented yet"), fake provider refund, `refunds` capability flags.
+- `POST /v1/payments/:id/refunds` (`createRefund`, `@Idempotent()`, Refunds tag), `GET /v1/payments/:id/refunds/:refundId`; domain `requestRefund`, `completeRefund`, `failRefund` already exist; outbox events PaymentRefunded and RefundFailed.
+- Admin: Payments: list or search payments across apps, resolve-review (`SUCCEEDED`, `CANCELLED`, `REFUNDED` with gateway refund reference), audit logged.
+- Postman "03 Refunds" (full, partial, too much), admin payment requests; e2e and unit tests; learning doc; SPEC decisions; resolve the "Exact Kashier refund endpoint" open question; gate; commit `Phase 10: refunds`.

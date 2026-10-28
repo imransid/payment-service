@@ -1,3 +1,4 @@
+import type { EncryptedValue } from '../../../shared/application/encrypted-value.js';
 import type { ApiKeyMode } from '../domain/api-key-rules.js';
 
 export interface ApiKeyRecord {
@@ -29,6 +30,17 @@ export interface ClientAppSummary {
 export interface ClientAppRecord extends ClientAppSummary {
   apiKeys: ApiKeyRecord[];
   returnOrigins: ReturnOriginRecord[];
+}
+
+/** Where outbound webhooks of a client app go. The signing secret stays encrypted here. */
+export interface WebhookEndpointRecord {
+  clientAppId: string;
+  url: string;
+  isEnabled: boolean;
+  secret: EncryptedValue;
+  secretRotatedAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 /** An API key as stored, with its hash and owner. Only the authentication use case sees this. */
@@ -77,4 +89,12 @@ export abstract class ClientAppRepository {
     clientAppId: string,
     originId: string,
   ): Promise<ReturnOriginRecord | null>;
+
+  abstract findWebhookEndpoint(
+    clientAppId: string,
+  ): Promise<WebhookEndpointRecord | null>;
+  abstract saveWebhookEndpoint(
+    endpoint: Omit<WebhookEndpointRecord, 'createdAt' | 'updatedAt'>,
+  ): Promise<WebhookEndpointRecord>;
+  abstract deleteWebhookEndpoint(clientAppId: string): Promise<boolean>;
 }

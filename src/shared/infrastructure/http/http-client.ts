@@ -6,6 +6,10 @@ export interface HttpRequest {
   headers?: Record<string, string>;
   /** Sent as JSON. */
   json?: unknown;
+  /** Sent exactly as given (for signed payloads, where the bytes must not change). */
+  body?: string;
+  /** Default true. Webhooks to client apps use false: a 3xx then counts as a failure. */
+  followRedirects?: boolean;
   /** Default 15 seconds. */
   timeoutMs?: number;
   /** Extra tries for GET on network errors and 5xx (default 2). Other methods are never retried. */
@@ -51,15 +55,17 @@ export class HttpClient {
           method: request.method,
           headers: {
             accept: 'application/json',
-            ...(request.json !== undefined
+            ...(request.json !== undefined || request.body !== undefined
               ? { 'content-type': 'application/json' }
               : {}),
             ...request.headers,
           },
           body:
-            request.json !== undefined
+            request.body ??
+            (request.json !== undefined
               ? JSON.stringify(request.json)
-              : undefined,
+              : undefined),
+          redirect: request.followRedirects === false ? 'manual' : 'follow',
           signal: AbortSignal.timeout(request.timeoutMs ?? 15_000),
         });
         const text = await response.text();

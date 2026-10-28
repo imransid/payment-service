@@ -14,6 +14,7 @@ const PUBLIC_OPERATION_IDS = new Set([
   'payFakeCheckout',
   'completeFakeCheckout',
   'receiveProviderWebhook',
+  'receiveTestWebhook',
 ]);
 
 const HTTP_METHODS = [

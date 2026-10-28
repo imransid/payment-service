@@ -35,6 +35,13 @@ export default defineConfig({
       ENCRYPTION_KEY_ID: 'e2e',
       PUBLIC_BASE_URL: 'http://localhost:8086',
       FAKE_PROVIDER_ENABLED: 'true',
+      CHECKOUT_TTL_MINUTES: '60',
+      // Tests run the jobs by hand (runOnce), so nothing runs in the background.
+      JOBS_ENABLED: 'false',
+      OUTBOX_INTERVAL_SECONDS: '5',
+      OUTBOX_BATCH_SIZE: '20',
+      OUTBOX_MAX_ATTEMPTS: '12',
+      WEBHOOK_TIMEOUT_MS: '10000',
       LOG_LEVEL: 'silent',
       LOG_FORMAT: 'json',
       BODY_LIMIT: '100kb',

@@ -15,9 +15,18 @@ import { PrismaClientAppRepository } from './infrastructure/prisma-client-app.re
 import { AdminClientAppsController } from './interface/admin-client-apps.controller.js';
 import { ApiKeyGuard } from './interface/api-key.guard.js';
 import { ClientAppController } from './interface/client-app.controller.js';
+import { AdminWebhookEndpointController } from './interface/admin-webhook-endpoint.controller.js';
+import { RemoveWebhookEndpointUseCase } from './application/use-cases/remove-webhook-endpoint.use-case.js';
+import { RotateWebhookSecretUseCase } from './application/use-cases/rotate-webhook-secret.use-case.js';
+import { SetWebhookEndpointUseCase } from './application/use-cases/set-webhook-endpoint.use-case.js';
+import { WebhookEndpointReader } from './application/webhook-endpoint-reader.js';
 
 @Module({
-  controllers: [ClientAppController, AdminClientAppsController],
+  controllers: [
+    ClientAppController,
+    AdminClientAppsController,
+    AdminWebhookEndpointController,
+  ],
   providers: [
     { provide: ClientAppRepository, useClass: PrismaClientAppRepository },
     CreateClientAppUseCase,
@@ -32,8 +41,17 @@ import { ClientAppController } from './interface/client-app.controller.js';
     RemoveReturnOriginUseCase,
     AuthenticateApiKeyUseCase,
     ApiKeyGuard,
+    WebhookEndpointReader,
+    SetWebhookEndpointUseCase,
+    RotateWebhookSecretUseCase,
+    RemoveWebhookEndpointUseCase,
   ],
   // Other modules protect their client endpoints with ApiKeyGuard and read client app settings.
-  exports: [ApiKeyGuard, AuthenticateApiKeyUseCase, ClientAppRepository],
+  exports: [
+    ApiKeyGuard,
+    AuthenticateApiKeyUseCase,
+    ClientAppRepository,
+    WebhookEndpointReader,
+  ],
 })
 export class ClientAppsModule {}

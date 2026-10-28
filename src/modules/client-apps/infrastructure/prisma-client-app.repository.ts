@@ -6,6 +6,7 @@ import type {
 import { DomainError } from '../../../shared/domain/domain-error.js';
 import { isUniqueViolation } from '../../../shared/infrastructure/prisma/prisma-errors.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
+import type { ClientWebhookEndpoint } from '../../../generated/prisma/client.js';
 import {
   type ApiKeyRecord,
   type ClientAppRecord,
@@ -13,6 +14,7 @@ import {
   type ClientAppSummary,
   type ReturnOriginRecord,
   type StoredApiKey,
+  type WebhookEndpointRecord,
 } from '../application/client-app.repository.js';
 import type { ApiKeyMode } from '../domain/api-key-rules.js';
 
@@ -143,6 +145,59 @@ export class PrismaClientAppRepository extends ClientAppRepository {
     await this.db.allowedReturnOrigin.delete({ where: { id: row.id } });
     return toReturnOrigin(row);
   }
+
+  async findWebhookEndpoint(
+    clientAppId: string,
+  ): Promise<WebhookEndpointRecord | null> {
+    const row = await this.db.clientWebhookEndpoint.findUnique({
+      where: { clientAppId },
+    });
+    return row ? toWebhookEndpoint(row) : null;
+  }
+
+  async saveWebhookEndpoint(
+    endpoint: Omit<WebhookEndpointRecord, 'createdAt' | 'updatedAt'>,
+  ): Promise<WebhookEndpointRecord> {
+    const data = {
+      url: endpoint.url,
+      isEnabled: endpoint.isEnabled,
+      secretCiphertext: endpoint.secret.ciphertext,
+      secretIv: endpoint.secret.iv,
+      secretAuthTag: endpoint.secret.authTag,
+      secretKeyId: endpoint.secret.keyId,
+      secretRotatedAt: endpoint.secretRotatedAt,
+    };
+    const row = await this.db.clientWebhookEndpoint.upsert({
+      where: { clientAppId: endpoint.clientAppId },
+      create: { ...data, clientAppId: endpoint.clientAppId },
+      update: data,
+    });
+    return toWebhookEndpoint(row);
+  }
+
+  async deleteWebhookEndpoint(clientAppId: string): Promise<boolean> {
+    const result = await this.db.clientWebhookEndpoint.deleteMany({
+      where: { clientAppId },
+    });
+    return result.count > 0;
+  }
+}
+
+function toWebhookEndpoint(row: ClientWebhookEndpoint): WebhookEndpointRecord {
+  return {
+    clientAppId: row.clientAppId,
+    url: row.url,
+    isEnabled: row.isEnabled,
+    secret: {
+      ciphertext: row.secretCiphertext,
+      iv: row.secretIv,
+      authTag: row.secretAuthTag,
+      keyId: row.secretKeyId,
+    },
+    secretRotatedAt: row.secretRotatedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 function summary(row: {

@@ -12,6 +12,7 @@ process.env.APP_ENV ??= 'local';
 process.env.LOG_LEVEL ??= 'silent';
 // The committed spec documents production: no local-only testing endpoints.
 process.env.FAKE_PROVIDER_ENABLED = 'false';
+process.env.JOBS_ENABLED = 'false';
 
 const { AppModule } = await import('../app.module.js');
 const { AppConfig } = await import('../config/app-config.js');

@@ -11,6 +11,7 @@ export const ApiTag = {
   AdminWebhookDeliveries: 'Admin: Webhook Deliveries',
   AdminAuditLog: 'Admin: Audit Log',
   TestingFakeGateway: 'Testing: Fake Gateway',
+  TestingWebhookReceiver: 'Testing: Webhook Receiver',
   Health: 'Health',
 } as const;
 export type ApiTag = (typeof ApiTag)[keyof typeof ApiTag];
@@ -38,6 +39,8 @@ export const API_TAG_DESCRIPTIONS: Record<ApiTag, string> = {
     'Every admin action, with before and after (secrets masked). Auth: x-admin-key.',
   [ApiTag.TestingFakeGateway]:
     'A pretend gateway for local testing without real money. Only exists when FAKE_PROVIDER_ENABLED=true, never in production.',
+  [ApiTag.TestingWebhookReceiver]:
+    'A pretend client app webhook URL that checks signatures and remembers what it got. Only exists when FAKE_PROVIDER_ENABLED=true, never in production.',
   [ApiTag.Health]:
     'Liveness and readiness checks for Docker and load balancers. No auth.',
 };

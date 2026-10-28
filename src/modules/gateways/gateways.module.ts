@@ -1,12 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppConfig } from '../../config/app-config.js';
 import { CLOCK, type Clock } from '../../shared/domain/clock.js';
-import { EncryptionService } from '../../shared/infrastructure/crypto/encryption.service.js';
 import { HttpClient } from '../../shared/infrastructure/http/http-client.js';
-import {
-  EnvKeyProvider,
-  KeyProvider,
-} from '../../shared/infrastructure/crypto/key-provider.js';
 import { ClientAppsModule } from '../client-apps/client-apps.module.js';
 import { CredentialsCipher } from './application/credentials-cipher.js';
 import { GatewayConnectionRepository } from './application/gateway-connection.repository.js';
@@ -26,13 +21,6 @@ import { KashierPaymentProvider } from './providers/kashier/kashier.provider.js'
   imports: [ClientAppsModule],
   controllers: [AdminGatewayConnectionsController],
   providers: [
-    {
-      provide: KeyProvider,
-      useFactory: (config: AppConfig) =>
-        new EnvKeyProvider(config.encryption.key, config.encryption.keyId),
-      inject: [AppConfig],
-    },
-    EncryptionService,
     { provide: CredentialsCipher, useClass: EncryptedCredentialsCipher },
     {
       provide: GatewayConnectionRepository,
@@ -41,7 +29,6 @@ import { KashierPaymentProvider } from './providers/kashier/kashier.provider.js'
 
     // Gateway adapters. To add a gateway: write its adapter in providers/<name>/,
     // add it here, and add it to the ProviderRegistry list below.
-    { provide: HttpClient, useFactory: () => new HttpClient() },
     {
       provide: KashierPaymentProvider,
       useFactory: (http: HttpClient) => new KashierPaymentProvider(http),
@@ -75,8 +62,6 @@ import { KashierPaymentProvider } from './providers/kashier/kashier.provider.js'
     DeleteGatewayConnectionUseCase,
   ],
   exports: [
-    HttpClient,
-    EncryptionService,
     ProviderRegistry,
     GatewaySelector,
     GatewayConnectionRepository,

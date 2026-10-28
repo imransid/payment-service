@@ -57,7 +57,7 @@
                 "gateway_connection",
                 "webhook_endpoint",
                 "payment",
-                "webhook_delivery"
+                "webhook_event"
               ]
             }
           },
@@ -1625,6 +1625,495 @@
           }
         ],
         "summary": "Remove a return origin",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/webhook-endpoint": {
+      "put": {
+        "description": "Where signed payment events are sent. The first call creates a signing secret and returns it once (signingSecret). Later calls change the URL or pause deliveries and keep the secret.",
+        "operationId": "setWebhookEndpoint",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWebhookEndpointDto"
+              },
+              "examples": {
+                "Production URL": {
+                  "value": {
+                    "url": "https://gostyle.example.com/hooks/payments"
+                  }
+                },
+                "Pause deliveries": {
+                  "value": {
+                    "url": "https://gostyle.example.com/hooks/payments",
+                    "isEnabled": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. signingSecret only on creation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood, but cannot be processed as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": "Cannot be processed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Set the client app's webhook URL",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      },
+      "get": {
+        "description": "URL and status. The signing secret is never shown here.",
+        "operationId": "getWebhookEndpoint",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The webhook endpoint.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Get the client app's webhook URL",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      },
+      "delete": {
+        "description": "No more webhooks are sent. New events are marked SKIPPED and can be resent later.",
+        "operationId": "removeWebhookEndpoint",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Remove the webhook URL",
+        "tags": [
+          "Admin: Client Apps"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/webhook-endpoint/rotate-secret": {
+      "post": {
+        "description": "Creates a new signing secret and returns it once. The old one stops working at once, so update the client app right after.",
+        "operationId": "rotateWebhookSecret",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rotated. signingSecret is the new secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Rotate the webhook signing secret",
         "tags": [
           "Admin: Client Apps"
         ]
@@ -3350,6 +3839,562 @@
           "Provider Webhooks"
         ]
       }
+    },
+    "/v1/admin/webhook-events": {
+      "get": {
+        "description": "Events waiting for, or done with, delivery to client apps, newest first. Filter by client app, status (FAILED shows the ones that gave up), payment or type.",
+        "operationId": "listWebhookEvents",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many items to return (1 to 200).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "example": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "How many items to skip.",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "example": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "PENDING (waiting or retrying), DELIVERED, FAILED (gave up) or SKIPPED (no webhook URL).",
+            "schema": {
+              "example": "FAILED",
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "DELIVERED",
+                "FAILED",
+                "SKIPPED"
+              ]
+            }
+          },
+          {
+            "name": "paymentId",
+            "required": false,
+            "in": "query",
+            "description": "Only events about this payment.",
+            "schema": {
+              "format": "uuid",
+              "example": "9a4e2b1c-7d3f-4e8a-b6c5-1f2e3d4c5b6a",
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "Only events of this type.",
+            "schema": {
+              "maxLength": 100,
+              "example": "payment.succeeded",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of webhook events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEventListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "List webhook events",
+        "tags": [
+          "Admin: Webhook Deliveries"
+        ]
+      }
+    },
+    "/v1/admin/webhook-events/{eventId}": {
+      "get": {
+        "description": "The event, what the client app receives (data), and every delivery with its HTTP status, answer and timing.",
+        "operationId": "getWebhookEvent",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event with its deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEventDetailDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Get a webhook event and its deliveries",
+        "tags": [
+          "Admin: Webhook Deliveries"
+        ]
+      }
+    },
+    "/v1/admin/webhook-events/{eventId}/resend": {
+      "post": {
+        "description": "Sends the event again right now, whatever its status, with the same id and body and a fresh signature. Answers 200 even when the client app fails: check delivery.succeeded. A success marks the event DELIVERED. Audit logged.",
+        "operationId": "resendWebhookEvent",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The resend was made. delivery.succeeded tells if it worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResendWebhookResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Resend a webhook event now",
+        "tags": [
+          "Admin: Webhook Deliveries"
+        ]
+      }
+    },
+    "/v1/admin/webhook-deliveries": {
+      "get": {
+        "description": "Every HTTP call made to client app webhook URLs, newest first. Filter by client app, event, or succeeded=false to see failures.",
+        "operationId": "listWebhookDeliveries",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many items to return (1 to 200).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "example": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "How many items to skip.",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "example": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e",
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": false,
+            "in": "query",
+            "description": "Only deliveries of this event.",
+            "schema": {
+              "format": "uuid",
+              "example": "5d0c7c51-1b7e-4b8e-9a43-2f0f3b1f6a10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "succeeded",
+            "required": false,
+            "in": "query",
+            "description": "true: only successful deliveries, false: only failed ones.",
+            "schema": {
+              "example": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveryListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "List webhook deliveries",
+        "tags": [
+          "Admin: Webhook Deliveries"
+        ]
+      }
     }
   },
   "info": {
@@ -3382,6 +4427,10 @@
     {
       "name": "Admin: Gateway Connections",
       "description": "Gateway credentials and routing for each client app. Auth: x-admin-key."
+    },
+    {
+      "name": "Admin: Webhook Deliveries",
+      "description": "Webhooks sent to client apps, and resending them. Auth: x-admin-key."
     },
     {
       "name": "Admin: Audit Log",
@@ -4081,6 +5130,64 @@
         },
         "required": [
           "origin"
+        ]
+      },
+      "SetWebhookEndpointDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://gostyle.example.com/hooks/payments",
+            "maxLength": 2000
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "example": true,
+            "default": true
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "WebhookEndpointDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://gostyle.example.com/hooks/payments"
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "signingSecret": {
+            "type": "string",
+            "example": "whsec_Q2hhbmdlTWVJbkdpdEhpc3RvcnlJc05vdEFTZWNyZXQ",
+            "nullable": true
+          },
+          "secretRotatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "url",
+          "isEnabled",
+          "secretRotatedAt",
+          "createdAt",
+          "updatedAt"
         ]
       },
       "PaymentProviderDto": {
@@ -4918,6 +6025,336 @@
             ]
           }
         }
+      },
+      "WebhookEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Also sent as x-payment-event-id and as \"id\" in the body. Same on every retry.",
+            "example": "5d0c7c51-1b7e-4b8e-9a43-2f0f3b1f6a10"
+          },
+          "clientAppId": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "type": {
+            "type": "string",
+            "example": "payment.succeeded"
+          },
+          "paymentId": {
+            "type": "string",
+            "description": "The payment this event is about.",
+            "example": "9a4e2b1c-7d3f-4e8a-b6c5-1f2e3d4c5b6a"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "DELIVERED",
+              "FAILED",
+              "SKIPPED"
+            ],
+            "type": "string",
+            "example": "DELIVERED"
+          },
+          "attempts": {
+            "type": "number",
+            "description": "Automatic tries so far. Manual resends are not counted.",
+            "example": 1
+          },
+          "nextAttemptAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When the next automatic try happens (only meaningful while PENDING).",
+            "example": "2026-10-28T10:00:30.000Z"
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true,
+            "example": "HTTP 500"
+          },
+          "deliveredAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "example": "2026-10-28T10:00:01.000Z"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The \"data\" object the client app receives.",
+            "example": {
+              "paymentId": "9a4e2b1c-7d3f-4e8a-b6c5-1f2e3d4c5b6a",
+              "externalOrderId": "order_10045",
+              "status": "SUCCEEDED",
+              "amountMinor": 10000,
+              "currency": "EGP",
+              "mode": "test"
+            }
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "clientAppId",
+          "type",
+          "paymentId",
+          "status",
+          "attempts",
+          "nextAttemptAt",
+          "data",
+          "createdAt"
+        ]
+      },
+      "WebhookEventListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "example": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 50
+          },
+          "offset": {
+            "type": "number",
+            "example": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "WebhookDeliveryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"
+          },
+          "eventId": {
+            "type": "string",
+            "example": "5d0c7c51-1b7e-4b8e-9a43-2f0f3b1f6a10"
+          },
+          "clientAppId": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://gostyle.example.com/hooks/payments"
+          },
+          "attemptNumber": {
+            "type": "number",
+            "description": "1 for the first delivery of the event, then 2, 3 ... (manual resends included).",
+            "example": 1
+          },
+          "isManualResend": {
+            "type": "boolean",
+            "example": false
+          },
+          "succeeded": {
+            "type": "boolean",
+            "description": "True only for a 2xx answer.",
+            "example": true
+          },
+          "responseStatus": {
+            "type": "number",
+            "nullable": true,
+            "example": 200
+          },
+          "responseBody": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first 1000 characters of the client app's answer.",
+            "example": "ok"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": "No answer from gostyle.example.com in time"
+          },
+          "durationMs": {
+            "type": "number",
+            "example": 142
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:01.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "eventId",
+          "clientAppId",
+          "url",
+          "attemptNumber",
+          "isManualResend",
+          "succeeded",
+          "durationMs",
+          "createdAt"
+        ]
+      },
+      "WebhookEventDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Also sent as x-payment-event-id and as \"id\" in the body. Same on every retry.",
+            "example": "5d0c7c51-1b7e-4b8e-9a43-2f0f3b1f6a10"
+          },
+          "clientAppId": {
+            "type": "string",
+            "example": "0b7f5c0e-2c41-4a3f-9c55-6c3b7b0a1d2e"
+          },
+          "type": {
+            "type": "string",
+            "example": "payment.succeeded"
+          },
+          "paymentId": {
+            "type": "string",
+            "description": "The payment this event is about.",
+            "example": "9a4e2b1c-7d3f-4e8a-b6c5-1f2e3d4c5b6a"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "DELIVERED",
+              "FAILED",
+              "SKIPPED"
+            ],
+            "type": "string",
+            "example": "DELIVERED"
+          },
+          "attempts": {
+            "type": "number",
+            "description": "Automatic tries so far. Manual resends are not counted.",
+            "example": 1
+          },
+          "nextAttemptAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When the next automatic try happens (only meaningful while PENDING).",
+            "example": "2026-10-28T10:00:30.000Z"
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true,
+            "example": "HTTP 500"
+          },
+          "deliveredAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "example": "2026-10-28T10:00:01.000Z"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The \"data\" object the client app receives.",
+            "example": {
+              "paymentId": "9a4e2b1c-7d3f-4e8a-b6c5-1f2e3d4c5b6a",
+              "externalOrderId": "order_10045",
+              "status": "SUCCEEDED",
+              "amountMinor": 10000,
+              "currency": "EGP",
+              "mode": "test"
+            }
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-28T10:00:00.000Z"
+          },
+          "deliveries": {
+            "description": "Every delivery of this event, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookDeliveryDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "clientAppId",
+          "type",
+          "paymentId",
+          "status",
+          "attempts",
+          "nextAttemptAt",
+          "data",
+          "createdAt",
+          "deliveries"
+        ]
+      },
+      "ResendWebhookResultDto": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "description": "The event after the resend: DELIVERED if it worked, otherwise unchanged.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WebhookEventDto"
+              }
+            ]
+          },
+          "delivery": {
+            "description": "The delivery that was just made. Check succeeded and responseStatus.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WebhookDeliveryDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "event",
+          "delivery"
+        ]
+      },
+      "WebhookDeliveryListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookDeliveryDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "example": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 50
+          },
+          "offset": {
+            "type": "number",
+            "example": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
       }
     }
   }

@@ -13,7 +13,7 @@ export class ListAuditLogsQueryDto extends PaginationQueryDto {
       'gateway_connection',
       'webhook_endpoint',
       'payment',
-      'webhook_delivery',
+      'webhook_event',
     ],
   })
   @IsOptional()

@@ -286,6 +286,144 @@
           "response": []
         },
         {
+          "name": "Set webhook URL (test receiver)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('shows the signing secret once', () => {",
+                  "      pm.expect(body.signingSecret).to.match(/^whsec_/);",
+                  "      pm.expect(body.isEnabled).to.eql(true);",
+                  "    });",
+                  "    pm.environment.set('webhookSigningSecret', body.signingSecret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"{{baseUrl}}/v1/testing/webhook-receiver/{{clientAppId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/webhook-endpoint",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "webhook-endpoint"
+              ]
+            },
+            "description": "operationId: setWebhookEndpoint\n\nPoints the demo app at the built-in test receiver, which checks signatures like a real client app. Saves webhookSigningSecret (shown only now). On staging, use your own https URL instead."
+          },
+          "response": []
+        },
+        {
+          "name": "Get webhook URL",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('never shows the secret again', () => {",
+                  "      pm.expect(pm.response.json().signingSecret).to.eql(null);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/webhook-endpoint",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "webhook-endpoint"
+              ]
+            },
+            "description": "operationId: getWebhookEndpoint"
+          },
+          "response": []
+        },
+        {
+          "name": "Rotate webhook signing secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    const secret = pm.response.json().signingSecret;",
+                  "    pm.test('is a new secret', () => {",
+                  "      pm.expect(secret).to.match(/^whsec_/);",
+                  "      pm.expect(secret).to.not.eql(pm.environment.get('webhookSigningSecret'));",
+                  "    });",
+                  "    pm.environment.set('webhookSigningSecret', secret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/webhook-endpoint/rotate-secret",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "webhook-endpoint",
+                "rotate-secret"
+              ]
+            },
+            "description": "operationId: rotateWebhookSecret\n\nA new secret, shown once. Saves it as webhookSigningSecret."
+          },
+          "response": []
+        },
+        {
           "name": "Who am I (client API key)",
           "event": [
             {
@@ -1497,6 +1635,375 @@
               ]
             },
             "description": "operationId: getPayment\n\nWith Kashier: run this after paying in the browser (the webhook or the return page updates the status)."
+          },
+          "response": []
+        },
+        {
+          "name": "Client app receives the payment.succeeded webhook",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('paymentProvider') !== 'fake') {",
+                  "  console.log('Skipped: only for paymentProvider = fake. With kashier, pay in the browser instead.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    const items = pm.response.json().items;",
+                  "    const tries = Number(pm.environment.get('webhookPollTries') || 0);",
+                  "    if (items.length === 0 && tries < 20) {",
+                  "      pm.environment.set('webhookPollTries', tries + 1);",
+                  "      pm.execution.setNextRequest(pm.info.requestName);",
+                  "      setTimeout(() => {}, 1000);",
+                  "    } else {",
+                  "      pm.environment.set('webhookPollTries', 0);",
+                  "      pm.test('the webhook arrived with a valid signature', () => {",
+                  "        pm.expect(items.length).to.eql(1);",
+                  "        pm.expect(items[0].signatureValid).to.eql(true);",
+                  "        pm.expect(items[0].body.data.status).to.eql('SUCCEEDED');",
+                  "      });",
+                  "      if (items.length > 0) pm.environment.set('webhookEventId', items[0].eventId);",
+                  "    }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/webhook-receiver/events?paymentId={{paymentId}}&type=payment.succeeded",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "webhook-receiver",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                },
+                {
+                  "key": "type",
+                  "value": "payment.succeeded"
+                }
+              ]
+            },
+            "description": "operationId: listReceivedTestWebhooks\n\nAsks the test receiver what it got. The outbox relay sends every few seconds, so in a collection run this request repeats (up to 20 times, 1 second apart) until the webhook is there."
+          },
+          "response": []
+        },
+        {
+          "name": "Webhook events of the payment (admin)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('paymentProvider') !== 'fake') {",
+                  "  console.log('Skipped: only for paymentProvider = fake. With kashier, pay in the browser instead.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('the event is DELIVERED after one try', () => {",
+                  "      const event = pm.response.json().items[0];",
+                  "      pm.expect(event.id).to.eql(pm.environment.get('webhookEventId'));",
+                  "      pm.expect(event.status).to.eql('DELIVERED');",
+                  "      pm.expect(event.attempts).to.eql(1);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-admin-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{adminKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/webhook-events?paymentId={{paymentId}}&type=payment.succeeded",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "webhook-events"
+              ],
+              "query": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                },
+                {
+                  "key": "type",
+                  "value": "payment.succeeded"
+                }
+              ]
+            },
+            "description": "operationId: listWebhookEvents"
+          },
+          "response": []
+        },
+        {
+          "name": "Get webhook event with deliveries (admin)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('paymentProvider') !== 'fake') {",
+                  "  console.log('Skipped: only for paymentProvider = fake. With kashier, pay in the browser instead.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('has one successful delivery', () => {",
+                  "      const deliveries = pm.response.json().deliveries;",
+                  "      pm.expect(deliveries.length).to.eql(1);",
+                  "      pm.expect(deliveries[0].succeeded).to.eql(true);",
+                  "      pm.expect(deliveries[0].responseStatus).to.eql(200);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-admin-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{adminKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/webhook-events/{{webhookEventId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "webhook-events",
+                "{{webhookEventId}}"
+              ]
+            },
+            "description": "operationId: getWebhookEvent"
+          },
+          "response": []
+        },
+        {
+          "name": "Resend the webhook (admin)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('paymentProvider') !== 'fake') {",
+                  "  console.log('Skipped: only for paymentProvider = fake. With kashier, pay in the browser instead.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('the resend worked', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.delivery.succeeded).to.eql(true);",
+                  "      pm.expect(body.delivery.isManualResend).to.eql(true);",
+                  "      pm.expect(body.delivery.attemptNumber).to.eql(2);",
+                  "      pm.expect(body.event.status).to.eql('DELIVERED');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-admin-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{adminKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/webhook-events/{{webhookEventId}}/resend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "webhook-events",
+                "{{webhookEventId}}",
+                "resend"
+              ]
+            },
+            "description": "operationId: resendWebhookEvent\n\nSends the same event again now (same id, new signature). Audit logged."
+          },
+          "response": []
+        },
+        {
+          "name": "Webhook deliveries of the demo app (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('lists deliveries newest first', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.items).to.be.an('array');",
+                  "      if (body.items.length > 1) {",
+                  "        pm.expect(body.items[0].createdAt >= body.items[1].createdAt).to.eql(true);",
+                  "      }",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-admin-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{adminKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/webhook-deliveries?clientAppId={{clientAppId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "webhook-deliveries"
+              ],
+              "query": [
+                {
+                  "key": "clientAppId",
+                  "value": "{{clientAppId}}"
+                }
+              ]
+            },
+            "description": "operationId: listWebhookDeliveries"
           },
           "response": []
         }
@@ -2833,6 +3340,125 @@
               ]
             },
             "description": "operationId: getPayment\n\nTenant isolation: another app's payment simply does not exist for you."
+          },
+          "response": []
+        },
+        {
+          "name": "App B lists received webhooks (sees none of app A's)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('is empty', () => {",
+                  "      pm.expect(pm.response.json().items).to.eql([]);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "x-api-key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "{{otherApiKey}}",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/webhook-receiver/events?paymentId={{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "webhook-receiver",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                }
+              ]
+            },
+            "description": "operationId: listReceivedTestWebhooks"
+          },
+          "response": []
+        },
+        {
+          "name": "Unsigned webhook to the test receiver (expects 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('error code is INVALID_WEBHOOK_SIGNATURE', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_WEBHOOK_SIGNATURE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"forged\",\n  \"type\": \"payment.succeeded\",\n  \"data\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/testing/webhook-receiver/{{clientAppId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "testing",
+                "webhook-receiver",
+                "{{clientAppId}}"
+              ]
+            },
+            "description": "operationId: receiveTestWebhook\n\nThe test receiver checks signatures like a real client app should."
           },
           "response": []
         }

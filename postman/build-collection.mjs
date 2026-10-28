@@ -228,6 +228,48 @@ const setupFolder = folder(
       `,
     }),
     request({
+      name: 'Set webhook URL (test receiver)',
+      operationId: 'setWebhookEndpoint',
+      description:
+        'Points the demo app at the built-in test receiver, which checks signatures like a real client app. Saves webhookSigningSecret (shown only now). On staging, use your own https URL instead.',
+      method: 'PUT',
+      path: `${APP}/webhook-endpoint`,
+      body: { url: '{{baseUrl}}/v1/testing/webhook-receiver/{{clientAppId}}' },
+      tests: `${expectStatus(200)}
+        const body = pm.response.json();
+        pm.test('shows the signing secret once', () => {
+          pm.expect(body.signingSecret).to.match(/^whsec_/);
+          pm.expect(body.isEnabled).to.eql(true);
+        });
+        pm.environment.set('webhookSigningSecret', body.signingSecret);
+      `,
+    }),
+    request({
+      name: 'Get webhook URL',
+      operationId: 'getWebhookEndpoint',
+      path: `${APP}/webhook-endpoint`,
+      tests: `${expectStatus(200)}
+        pm.test('never shows the secret again', () => {
+          pm.expect(pm.response.json().signingSecret).to.eql(null);
+        });
+      `,
+    }),
+    request({
+      name: 'Rotate webhook signing secret',
+      operationId: 'rotateWebhookSecret',
+      description: 'A new secret, shown once. Saves it as webhookSigningSecret.',
+      method: 'POST',
+      path: `${APP}/webhook-endpoint/rotate-secret`,
+      tests: `${expectStatus(200)}
+        const secret = pm.response.json().signingSecret;
+        pm.test('is a new secret', () => {
+          pm.expect(secret).to.match(/^whsec_/);
+          pm.expect(secret).to.not.eql(pm.environment.get('webhookSigningSecret'));
+        });
+        pm.environment.set('webhookSigningSecret', secret);
+      `,
+    }),
+    request({
       name: 'Who am I (client API key)',
       operationId: 'getCurrentClientApp',
       description: 'Uses the client API key, not the admin key, to check the key works.',
@@ -601,6 +643,97 @@ const happyPathFolder = folder(
         }
       `,
     }),
+    request({
+      name: 'Client app receives the payment.succeeded webhook',
+      operationId: 'listReceivedTestWebhooks',
+      description:
+        'Asks the test receiver what it got. The outbox relay sends every few seconds, so in a collection run this request repeats (up to 20 times, 1 second apart) until the webhook is there.',
+      path: '/v1/testing/webhook-receiver/events',
+      query: { paymentId: '{{paymentId}}', type: 'payment.succeeded' },
+      prerequest: ONLY_WITH_FAKE,
+      tests: `${expectStatus(200)}
+        const items = pm.response.json().items;
+        const tries = Number(pm.environment.get('webhookPollTries') || 0);
+        if (items.length === 0 && tries < 20) {
+          pm.environment.set('webhookPollTries', tries + 1);
+          pm.execution.setNextRequest(pm.info.requestName);
+          setTimeout(() => {}, 1000);
+        } else {
+          pm.environment.set('webhookPollTries', 0);
+          pm.test('the webhook arrived with a valid signature', () => {
+            pm.expect(items.length).to.eql(1);
+            pm.expect(items[0].signatureValid).to.eql(true);
+            pm.expect(items[0].body.data.status).to.eql('SUCCEEDED');
+          });
+          if (items.length > 0) pm.environment.set('webhookEventId', items[0].eventId);
+        }
+      `,
+    }),
+    request({
+      name: 'Webhook events of the payment (admin)',
+      operationId: 'listWebhookEvents',
+      path: '/v1/admin/webhook-events',
+      query: { paymentId: '{{paymentId}}', type: 'payment.succeeded' },
+      auth: apiKeyAuth('x-admin-key', 'adminKey'),
+      prerequest: ONLY_WITH_FAKE,
+      tests: `${expectStatus(200)}
+        pm.test('the event is DELIVERED after one try', () => {
+          const event = pm.response.json().items[0];
+          pm.expect(event.id).to.eql(pm.environment.get('webhookEventId'));
+          pm.expect(event.status).to.eql('DELIVERED');
+          pm.expect(event.attempts).to.eql(1);
+        });
+      `,
+    }),
+    request({
+      name: 'Get webhook event with deliveries (admin)',
+      operationId: 'getWebhookEvent',
+      path: '/v1/admin/webhook-events/{{webhookEventId}}',
+      auth: apiKeyAuth('x-admin-key', 'adminKey'),
+      prerequest: ONLY_WITH_FAKE,
+      tests: `${expectStatus(200)}
+        pm.test('has one successful delivery', () => {
+          const deliveries = pm.response.json().deliveries;
+          pm.expect(deliveries.length).to.eql(1);
+          pm.expect(deliveries[0].succeeded).to.eql(true);
+          pm.expect(deliveries[0].responseStatus).to.eql(200);
+        });
+      `,
+    }),
+    request({
+      name: 'Resend the webhook (admin)',
+      operationId: 'resendWebhookEvent',
+      description: 'Sends the same event again now (same id, new signature). Audit logged.',
+      method: 'POST',
+      path: '/v1/admin/webhook-events/{{webhookEventId}}/resend',
+      auth: apiKeyAuth('x-admin-key', 'adminKey'),
+      prerequest: ONLY_WITH_FAKE,
+      tests: `${expectStatus(200)}
+        pm.test('the resend worked', () => {
+          const body = pm.response.json();
+          pm.expect(body.delivery.succeeded).to.eql(true);
+          pm.expect(body.delivery.isManualResend).to.eql(true);
+          pm.expect(body.delivery.attemptNumber).to.eql(2);
+          pm.expect(body.event.status).to.eql('DELIVERED');
+        });
+      `,
+    }),
+    request({
+      name: 'Webhook deliveries of the demo app (admin)',
+      operationId: 'listWebhookDeliveries',
+      path: '/v1/admin/webhook-deliveries',
+      query: { clientAppId: '{{clientAppId}}' },
+      auth: apiKeyAuth('x-admin-key', 'adminKey'),
+      tests: `${expectStatus(200)}
+        pm.test('lists deliveries newest first', () => {
+          const body = pm.response.json();
+          pm.expect(body.items).to.be.an('array');
+          if (body.items.length > 1) {
+            pm.expect(body.items[0].createdAt >= body.items[1].createdAt).to.eql(true);
+          }
+        });
+      `,
+    }),
   ],
 );
 
@@ -889,6 +1022,28 @@ const securityFolder = folder(
       auth: apiKeyAuth('x-api-key', 'otherApiKey'),
       tests: expectError(404, 'PAYMENT_NOT_FOUND'),
     }),
+    request({
+      name: "App B lists received webhooks (sees none of app A's)",
+      operationId: 'listReceivedTestWebhooks',
+      path: '/v1/testing/webhook-receiver/events',
+      query: { paymentId: '{{paymentId}}' },
+      auth: apiKeyAuth('x-api-key', 'otherApiKey'),
+      tests: `${expectStatus(200)}
+        pm.test('is empty', () => {
+          pm.expect(pm.response.json().items).to.eql([]);
+        });
+      `,
+    }),
+    request({
+      name: 'Unsigned webhook to the test receiver (expects 401)',
+      operationId: 'receiveTestWebhook',
+      description: 'The test receiver checks signatures like a real client app should.',
+      method: 'POST',
+      path: '/v1/testing/webhook-receiver/{{clientAppId}}',
+      auth: NO_AUTH,
+      body: { id: 'forged', type: 'payment.succeeded', data: {} },
+      tests: expectError(401, 'INVALID_WEBHOOK_SIGNATURE'),
+    }),
   ],
 );
 
@@ -973,6 +1128,7 @@ const SECRET_VARIABLES = [
   'kashierPaymentApiKey',
   'kashierSecretKey',
   'kashierMerchantId',
+  'webhookSigningSecret',
 ];
 // [name, default value]. paymentProvider picks the gateway for the payment folders:
 // "fake" runs fully automated, "kashier" needs real test keys and paying in the browser.
@@ -998,6 +1154,8 @@ const PLAIN_VARIABLES = [
   ['webhookBody', ''],
   ['webhookSignature', ''],
   ['brokenSignature', ''],
+  ['webhookEventId', ''],
+  ['webhookPollTries', '0'],
   ['refundId', ''],
   ['idempotencyKey', ''],
   ['previousIdempotencyKey', ''],

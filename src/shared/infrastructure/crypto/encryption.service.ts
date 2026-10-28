@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { EncryptedValue } from '../../application/encrypted-value.js';
+import { SecretCipher } from '../../application/secret-cipher.js';
 import { KeyProvider } from './key-provider.js';
 
 const ALGORITHM = 'aes-256-gcm';
@@ -16,8 +17,10 @@ const IV_BYTES = 12; // the recommended IV size for GCM
  *   makes decryption fail, instead of silently using the wrong gateway account.
  */
 @Injectable()
-export class EncryptionService {
-  constructor(private readonly keys: KeyProvider) {}
+export class EncryptionService extends SecretCipher {
+  constructor(private readonly keys: KeyProvider) {
+    super();
+  }
 
   encrypt(plaintext: string, aad: string): EncryptedValue {
     const { id, key } = this.keys.activeKey();

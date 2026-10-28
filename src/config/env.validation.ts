@@ -117,6 +117,39 @@ export class EnvironmentVariables {
   @Max(1440)
   CHECKOUT_TTL_MINUTES: number = 60;
 
+  /** Run background jobs (outbox relay, reconciliation, cleanup) in this process. */
+  @Transform(toBoolean)
+  @IsBoolean()
+  JOBS_ENABLED: boolean = true;
+
+  /** How often the outbox relay looks for webhooks to send, in seconds. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(3600)
+  OUTBOX_INTERVAL_SECONDS: number = 5;
+
+  /** How many webhooks one relay run sends at most. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  OUTBOX_BATCH_SIZE: number = 20;
+
+  /** Delivery tries before a webhook is marked FAILED (visible in the admin API). */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  OUTBOX_MAX_ATTEMPTS: number = 12;
+
+  /** How long a client app's webhook URL may take to answer, in milliseconds. */
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1000)
+  @Max(30000)
+  WEBHOOK_TIMEOUT_MS: number = 10000;
+
   /** The pretend gateway for local testing. Optional: on in local, off elsewhere, never allowed in production. */
   @Transform(toBoolean)
   @IsOptional()
