@@ -5236,7 +5236,7 @@
     },
     "/v1/webhooks/{provider}/{connectionId}": {
       "post": {
-        "description": "Called by the gateway, not by your app. The connection id in the URL picks the credentials used to check the signature (Kashier: x-kashier-signature, HMAC-SHA256 with the Payment API Key). After a valid webhook the real status is fetched from the gateway before anything changes. Use the webhookUrl shown on the gateway connection.",
+        "description": "Called by the gateway, not by your app. The connection id in the URL picks the credentials used to check the signature (for Kashier: x-kashier-signature, HMAC-SHA256 with the Payment API Key). After a valid webhook the real status is fetched from the gateway before anything changes. A repeated event gets 409 or an empty 200, whichever that gateway expects. Use the webhookUrl shown on the gateway connection.",
         "operationId": "receiveProviderWebhook",
         "parameters": [
           {
@@ -6899,11 +6899,7 @@
             "type": "string",
             "description": "Adapter name. See GET /v1/admin/providers for the list.",
             "maxLength": 40,
-            "example": "kashier",
-            "enum": [
-              "kashier",
-              "fake"
-            ]
+            "example": "kashier"
           },
           "mode": {
             "description": "test connections are used by test API keys only, live by live keys only.",
@@ -7038,7 +7034,7 @@
           },
           "webhookUrl": {
             "type": "string",
-            "description": "Give this URL to the gateway (for Kashier: the webhook setting, if not sent per payment).",
+            "description": "Where this gateway posts webhooks. Gateways that get it per payment (Kashier) need nothing\nmore; for gateways with one URL per merchant account, enter it in their dashboard.",
             "example": "https://payments.example.com/v1/webhooks/kashier/9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d"
           },
           "createdAt": {
@@ -7246,13 +7242,9 @@
           },
           "provider": {
             "type": "string",
-            "description": "Use this provider only. Without it the app's routing rules (priority, fallback) decide.",
+            "description": "Use this provider only (a name from GET /v1/admin/providers). Without it the app's\nrouting rules (priority, fallback) decide.",
             "maxLength": 40,
-            "example": "kashier",
-            "enum": [
-              "kashier",
-              "fake"
-            ]
+            "example": "kashier"
           },
           "language": {
             "description": "Checkout page language.",
@@ -7640,13 +7632,9 @@
         "properties": {
           "provider": {
             "type": "string",
-            "description": "Switch to this provider for the new checkout.",
+            "description": "Switch to this provider for the new checkout (a name from GET /v1/admin/providers).",
             "maxLength": 40,
-            "example": "kashier",
-            "enum": [
-              "kashier",
-              "fake"
-            ]
+            "example": "kashier"
           }
         }
       },

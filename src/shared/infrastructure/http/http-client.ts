@@ -12,8 +12,16 @@ export interface HttpRequest {
   followRedirects?: boolean;
   /** Default 15 seconds. */
   timeoutMs?: number;
-  /** Extra tries for GET on network errors and 5xx (default 2). Other methods are never retried. */
+  /**
+   * Extra tries on network errors and 5xx (default 2), for GET and for calls marked safeToRetry.
+   * Other calls are never retried.
+   */
   retries?: number;
+  /**
+   * Retry this call like a GET. Only for calls that change nothing at the gateway, such as a
+   * status check some gateways (Telr) expose as a POST. Default false.
+   */
+  safeToRetry?: boolean;
 }
 
 export interface HttpResponse {
@@ -36,7 +44,8 @@ export class HttpTransportError extends Error {
 /**
  * One small wrapper around native fetch for every outgoing call (gateways, client webhooks).
  * - Every call has a timeout, so a slow gateway cannot hang a request forever.
- * - Only GET is retried: retrying a POST could, for example, create a second checkout session.
+ * - Only GET (or a read-only call marked safeToRetry) is retried: retrying a POST could, for
+ *   example, create a second checkout session.
  * - fetch and sleep are injected, so tests run instantly with a fake fetch.
  */
 export class HttpClient {
@@ -47,7 +56,8 @@ export class HttpClient {
   ) {}
 
   async send(request: HttpRequest): Promise<HttpResponse> {
-    const tries = request.method === 'GET' ? 1 + (request.retries ?? 2) : 1;
+    const retryable = request.method === 'GET' || request.safeToRetry === true;
+    const tries = retryable ? 1 + (request.retries ?? 2) : 1;
     for (let attempt = 1; ; attempt++) {
       const isLastTry = attempt >= tries;
       try {

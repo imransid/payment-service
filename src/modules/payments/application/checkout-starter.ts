@@ -7,6 +7,7 @@ import { CredentialsCipher } from '../../gateways/application/credentials-cipher
 import type { GatewayConnectionRecord } from '../../gateways/application/gateway-connection.repository.js';
 import { ProviderRegistry } from '../../gateways/application/provider-registry.js';
 import { ProviderRequestError } from '../../gateways/application/provider-request.error.js';
+import { providerWebhookUrl } from '../../gateways/application/webhook-url.js';
 import type { Payment } from '../domain/payment.js';
 import { PaymentRepository } from '../domain/payment.repository.js';
 
@@ -62,7 +63,11 @@ export class CheckoutStarter {
             },
             language: payment.language,
             returnUrl: `${this.config.publicBaseUrl}/v1/checkout/return/${attemptId}`,
-            webhookUrl: `${this.config.publicBaseUrl}/v1/webhooks/${connection.provider}/${connection.id}`,
+            webhookUrl: providerWebhookUrl(
+              this.config.publicBaseUrl,
+              connection,
+              provider.capabilities().webhook.routing,
+            ),
             expiresAt,
             connectedAccountRef: payment.payee?.providerAccountRef ?? undefined,
           },

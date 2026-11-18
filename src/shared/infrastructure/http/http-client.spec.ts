@@ -63,6 +63,26 @@ describe('HttpClient', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('retries a POST marked safeToRetry (a read-only status check), with its own retry count', async () => {
+    const { fn, calls } = fakeFetch([
+      json(503, {}),
+      json(200, { order: { status: { code: 1 } } }),
+    ]);
+
+    const response = await new HttpClient(fn, noSleep).send({
+      method: 'POST',
+      url: 'https://api.example.com/check',
+      json: { method: 'check' },
+      safeToRetry: true,
+      retries: 1,
+    });
+
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    // The same bytes are sent on the retry.
+    expect(calls[1]?.init.body).toBe(calls[0]?.init.body);
+  });
+
   it('turns a timeout into HttpTransportError(timeout) that names only the host', async () => {
     const timeout = new Error('The operation was aborted due to timeout');
     timeout.name = 'TimeoutError';

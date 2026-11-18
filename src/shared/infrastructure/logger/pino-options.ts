@@ -21,6 +21,12 @@ const SENSITIVE_KEYS = [
   'token',
   'cardNumber',
   'cvv',
+  // Gateway credential names beyond Kashier's (Telr: authkey, Remote API key, advice secret).
+  'authkey',
+  'authKey',
+  'remoteKey',
+  'adviceSecret',
+  'key',
 ];
 
 /** Paths pino replaces with [REDACTED] before a log line is written. */

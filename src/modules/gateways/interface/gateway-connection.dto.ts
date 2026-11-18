@@ -24,7 +24,7 @@ const CREDENTIALS_EXAMPLE = {
 
 export class CreateGatewayConnectionDto {
   /** Adapter name. See GET /v1/admin/providers for the list. */
-  @ApiProperty({ example: 'kashier', enum: ['kashier', 'fake'] })
+  @ApiProperty({ example: 'kashier' })
   @IsString()
   @MaxLength(40)
   provider: string;
@@ -189,7 +189,10 @@ export class GatewayConnectionDto {
   @ApiProperty({ example: true })
   credentialsConfigured: boolean;
 
-  /** Give this URL to the gateway (for Kashier: the webhook setting, if not sent per payment). */
+  /**
+   * Where this gateway posts webhooks. Gateways that get it per payment (Kashier) need nothing
+   * more; for gateways with one URL per merchant account, enter it in their dashboard.
+   */
   @ApiProperty({
     example:
       'https://payments.example.com/v1/webhooks/kashier/9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d',

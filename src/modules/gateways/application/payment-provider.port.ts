@@ -6,9 +6,26 @@ import type { Money } from '../../../shared/domain/money.js';
 
 export type PaymentMode = 'test' | 'live';
 
-/** Our own payment status vocabulary. Provider-specific statuses never leave the adapter. */
+/**
+ * Our own payment status vocabulary. Provider-specific statuses never leave the adapter.
+ * ON_HOLD: authorised but held for manual review at the gateway. Not paid, not failed.
+ */
 export type NormalizedPaymentStatus =
-  'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+  'PENDING' | 'ON_HOLD' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+
+/** How a gateway delivers webhooks. Read by the webhook route and the webhook URL helper. */
+export interface WebhookProfile {
+  /**
+   * 'per-connection-url': we hand the gateway a URL with our connection id (Kashier serverWebhook).
+   * 'per-account-url': one URL per merchant account, set in the gateway's dashboard. The
+   * connection is then found from the order reference in the body (peekOrderReference).
+   */
+  routing: 'per-connection-url' | 'per-account-url';
+  /** HTTP status for a duplicate delivery. Kashier accepts 409 as "received"; others need 200. */
+  duplicateStatus: 200 | 409;
+  /** Body encodings the webhook route must accept for this gateway. */
+  bodyFormats: readonly ('json' | 'form')[];
+}
 
 export interface ProviderCapabilities {
   refunds: boolean;
@@ -21,6 +38,9 @@ export interface ProviderCapabilities {
   methods: readonly string[];
   /** Credential fields an admin must provide when adding a connection. */
   credentialFields: readonly string[];
+  /** true when the gateway closes the checkout at our expiresAt (Kashier expireAt). */
+  enforcesCheckoutExpiry: boolean;
+  webhook: WebhookProfile;
 }
 
 /** Credentials after decryption. They exist only during one adapter call and are never logged. */
@@ -46,7 +66,7 @@ export interface CreateCheckoutInput {
   /** Where the gateway posts webhooks for this payment. */
   webhookUrl: string;
   expiresAt: Date;
-  /** Marketplace: the seller's account at the gateway (Kashier: connected account MID). */
+  /** Marketplace: the seller's account at the gateway (for example a connected account id). */
   connectedAccountRef?: string;
 }
 
@@ -114,6 +134,11 @@ export interface NormalizedProviderEvent {
   transactionId?: string;
   /** provider:transactionId:outcome. Two deliveries of the same news share it. */
   dedupeKey: string;
+  /**
+   * The gateway's id of the paying transaction, from a VERIFIED webhook. Only set by adapters
+   * whose status API does not return it. Recorded on the attempt, because refunds need it.
+   */
+  paymentTransactionRef?: string;
   raw: Record<string, unknown>;
 }
 
@@ -140,4 +165,16 @@ export interface PaymentProviderPort {
     credentials: DecryptedCredentials,
   ): boolean;
   parseWebhook(body: unknown): NormalizedProviderEvent;
+  /**
+   * The merchant account these credentials belong to (Kashier merchantId). Not secret.
+   * Used to refuse swapping a connection's credentials to another merchant account.
+   */
+  accountRef(credentials: DecryptedCredentials): string;
+  /**
+   * Untrusted look at our order reference in a webhook body, BEFORE the signature check. Only used
+   * to find the connection whose credentials then verify it. Required for 'per-account-url'.
+   */
+  peekOrderReference?(body: unknown): string | undefined;
+  /** Drops personal data we do not need before the raw webhook is stored. */
+  sanitizeWebhookPayload?(body: unknown): unknown;
 }

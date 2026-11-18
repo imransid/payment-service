@@ -2,8 +2,10 @@ import { maskCardNumbers } from '../../../shared/infrastructure/logger/card-numb
 
 // Gateway responses can echo secrets back (Kashier's create-session response includes "apiKey").
 // Before a response is stored, these fields are removed and card-like numbers are masked.
+// "authkey" and "remotekey" cover other gateways' names (Telr); a field named exactly "key"
+// too (Telr Remote API), without catching names that merely end in "key".
 const SECRET_FIELD =
-  /(secret|password|token|apikey|api_key|authorization|hash|signature|cvv|cardnumber)/i;
+  /(secret|password|token|apikey|api_key|authkey|remotekey|authorization|hash|signature|cvv|cardnumber)|^key$/i;
 const MAX_DEPTH = 8;
 
 export function redactProviderResponse(value: unknown, depth = 0): unknown {

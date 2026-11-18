@@ -6,11 +6,19 @@ import {
 } from '../../../../shared/infrastructure/http/http-client.js';
 import type { CreateCheckoutInput } from '../../application/payment-provider.port.js';
 import { ProviderRequestError } from '../../application/provider-request.error.js';
+import {
+  describeProviderContract,
+  type SignedWebhook,
+} from '../payment-provider.contract.js';
 import { KashierPaymentProvider } from './kashier.provider.js';
 import {
   KNOWN_KASHIER_SESSION_STATUSES,
   mapKashierSessionStatus,
 } from './kashier-status.js';
+import {
+  kashierSignature,
+  kashierSignaturePayload,
+} from './kashier-webhook.js';
 
 // Contract tests: the adapter talks to a fake fetch that answers with the examples from
 // Kashier's own docs (test/fixtures/kashier, see SOURCES.md there).
@@ -538,3 +546,79 @@ describe('KashierPaymentProvider (contract)', () => {
     });
   });
 });
+
+// The shared rules every adapter must follow, fed with Kashier's documented answers.
+describeProviderContract('kashier', {
+  makeAdapter: (fetchFn) =>
+    new KashierPaymentProvider(
+      new HttpClient(fetchFn, () => Promise.resolve()),
+    ),
+  credentials: CREDENTIALS,
+  publicCredentialFields: ['merchantId'],
+  api: {
+    createRefused: {
+      status: 400,
+      body: fixture('error-field-validation-400.json'),
+    },
+    status: ({ orderReference, outcome, amount }) => {
+      const body = fixture('get-session-payment-response.json');
+      return {
+        status: 200,
+        body: {
+          ...body,
+          data: {
+            ...(body['data'] as object),
+            status: outcome === 'paid' ? 'PAID' : 'SOMETHING_NEW',
+            merchantOrderId: orderReference,
+            amount: amount.toMajorString(),
+            currency: amount.currency.code,
+          },
+        },
+      };
+    },
+    refundRefused: {
+      status: 400,
+      body: {
+        messages: { en: 'Transaction already refunded' },
+        status: 'FAILURE',
+      },
+    },
+  },
+  webhooks: {
+    valid: kashierWebhook(CREDENTIALS.apiKey),
+    tampered: kashierWebhook(CREDENTIALS.apiKey, { amount: 1 }),
+    wrongSecret: kashierWebhook('another-payment-api-key'),
+    unsigned: kashierWebhook(null),
+  },
+});
+
+/** A "pay" webhook signed like Kashier signs it (HMAC of the signatureKeys fields). */
+function kashierWebhook(
+  signWith: string | null,
+  changeAfterSigning: Record<string, unknown> = {},
+): SignedWebhook {
+  const data: Record<string, unknown> = {
+    amount: 100,
+    currency: 'EGP',
+    kashierOrderId: '9ad06b17-755b-4e21-9774-aff3e2726ac9',
+    merchantOrderId: 'contract-order-1',
+    method: 'card',
+    orderReference: 'TEST-ORD-1',
+    status: 'SUCCESS',
+    transactionId: 'TX-249893963',
+    transactionResponseCode: '00',
+  };
+  data['signatureKeys'] = Object.keys(data);
+  const signature = signWith
+    ? kashierSignature(
+        kashierSignaturePayload(data, data['signatureKeys'] as string[]),
+        signWith,
+      )
+    : undefined;
+  const body = { event: 'pay', data: { ...data, ...changeAfterSigning } };
+  return {
+    rawBody: Buffer.from(JSON.stringify(body)),
+    headers: signature ? { 'x-kashier-signature': signature } : {},
+    body,
+  };
+}

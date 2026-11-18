@@ -71,11 +71,24 @@ export class KashierPaymentProvider implements PaymentProviderPort {
       currencies: ['EGP', 'USD', 'GBP', 'EUR'],
       methods: ['card', 'wallet'],
       credentialFields: KASHIER_CREDENTIAL_FIELDS,
+      // Kashier receives our expireAt and closes the session then.
+      enforcesCheckoutExpiry: true,
+      webhook: {
+        // serverWebhook is sent per session, so the URL carries our connection id.
+        routing: 'per-connection-url',
+        // Kashier counts 200 and 409 as received; 409 tells it the event was a duplicate.
+        duplicateStatus: 409,
+        bodyFormats: ['json'],
+      },
     };
   }
 
   validateCredentials(input: unknown): DecryptedCredentials {
     return validateKashierCredentials(input);
+  }
+
+  accountRef(credentials: DecryptedCredentials): string {
+    return kashierCredentials(credentials).merchantId;
   }
 
   /** POST /v3/payment/sessions: creates a hosted checkout and returns its sessionUrl. */

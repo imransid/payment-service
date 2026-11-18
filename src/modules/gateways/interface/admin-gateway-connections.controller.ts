@@ -28,6 +28,7 @@ import { ApiStandardErrors } from '../../../shared/interface/swagger/api-standar
 import { ApiTag } from '../../../shared/interface/swagger/api-tags.js';
 import type { GatewayConnectionRecord } from '../application/gateway-connection.repository.js';
 import { ProviderRegistry } from '../application/provider-registry.js';
+import { providerWebhookUrl } from '../application/webhook-url.js';
 import { CreateGatewayConnectionUseCase } from '../application/use-cases/create-gateway-connection.use-case.js';
 import { DeleteGatewayConnectionUseCase } from '../application/use-cases/delete-gateway-connection.use-case.js';
 import { QueryGatewayConnectionsUseCase } from '../application/use-cases/query-gateway-connections.use-case.js';
@@ -244,7 +245,16 @@ export class AdminGatewayConnectionsController {
       supportedCurrencies: [...connection.supportedCurrencies],
       supportsConnectedAccounts: connection.supportsConnectedAccounts,
       credentialsConfigured: true,
-      webhookUrl: `${this.config.publicBaseUrl}/v1/webhooks/${connection.provider}/${connection.id}`,
+      webhookUrl: providerWebhookUrl(
+        this.config.publicBaseUrl,
+        connection,
+        // A connection whose adapter is not loaded here (for example "fake" in production)
+        // still shows the classic URL.
+        this.registry.has(connection.provider)
+          ? this.registry.get(connection.provider).capabilities().webhook
+              .routing
+          : 'per-connection-url',
+      ),
       createdAt: connection.createdAt,
       updatedAt: connection.updatedAt,
     };

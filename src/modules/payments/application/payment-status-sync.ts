@@ -76,7 +76,8 @@ export class PaymentStatusSync {
 
 export function toOutcome(status: ProviderPaymentStatus): AttemptOutcome {
   return {
-    status: status.status,
+    // Held at the gateway: not paid, not failed, so the attempt simply stays pending.
+    status: status.status === 'ON_HOLD' ? 'PENDING' : status.status,
     paidAmount: status.paidAmount,
     providerOrderId: status.providerOrderId,
     providerTransactionId: status.providerTransactionId,

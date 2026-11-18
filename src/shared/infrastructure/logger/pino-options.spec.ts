@@ -63,6 +63,27 @@ describe('logger redaction', () => {
     expect(log).not.toContain('whsec-1');
   });
 
+  it('redacts credential names other gateways use (authkey, Remote API key, advice secret)', () => {
+    const { logger, output } = createCapturingLogger();
+
+    logger.info({ authkey: 'VALUE-auth-1' });
+    logger.info({ request: { authKey: 'VALUE-auth-2' } });
+    logger.info({ remote: { key: 'VALUE-remote-1' } });
+    logger.info({ connection: { remoteKey: 'VALUE-remote-2' } });
+    logger.info({ settings: { adviceSecret: 'VALUE-advice-1' } });
+
+    const log = output();
+    for (const secret of [
+      'VALUE-auth-1',
+      'VALUE-auth-2',
+      'VALUE-remote-1',
+      'VALUE-remote-2',
+      'VALUE-advice-1',
+    ]) {
+      expect(log).not.toContain(secret);
+    }
+  });
+
   it('masks card numbers in messages and in fields', () => {
     const { logger, output } = createCapturingLogger();
 

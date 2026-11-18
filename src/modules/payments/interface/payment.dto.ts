@@ -127,8 +127,11 @@ export class CreatePaymentDto {
   @MaxLength(2000)
   returnUrl: string;
 
-  /** Use this provider only. Without it the app's routing rules (priority, fallback) decide. */
-  @ApiPropertyOptional({ example: 'kashier', enum: ['kashier', 'fake'] })
+  /**
+   * Use this provider only (a name from GET /v1/admin/providers). Without it the app's
+   * routing rules (priority, fallback) decide.
+   */
+  @ApiPropertyOptional({ example: 'kashier' })
   @IsOptional()
   @IsString()
   @MaxLength(40)
@@ -149,8 +152,8 @@ export class CreatePaymentDto {
 }
 
 export class RetryPaymentDto {
-  /** Switch to this provider for the new checkout. */
-  @ApiPropertyOptional({ example: 'kashier', enum: ['kashier', 'fake'] })
+  /** Switch to this provider for the new checkout (a name from GET /v1/admin/providers). */
+  @ApiPropertyOptional({ example: 'kashier' })
   @IsOptional()
   @IsString()
   @MaxLength(40)

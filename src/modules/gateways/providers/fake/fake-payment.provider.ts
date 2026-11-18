@@ -72,7 +72,20 @@ export class FakePaymentProvider implements PaymentProviderPort {
         'behaviour (optional: "normal" or "unavailable")',
         'refunds (optional: "normal", "decline", "pending" or "unavailable")',
       ],
+      // Sessions report EXPIRED once expiresAt has passed.
+      enforcesCheckoutExpiry: true,
+      // The fake gateway never sends webhooks; this profile only keeps the port complete.
+      webhook: {
+        routing: 'per-connection-url',
+        duplicateStatus: 409,
+        bodyFormats: ['json'],
+      },
     };
+  }
+
+  /** One pretend merchant account for every fake connection. */
+  accountRef(_credentials: DecryptedCredentials): string {
+    return 'fake';
   }
 
   validateCredentials(input: unknown): DecryptedCredentials {

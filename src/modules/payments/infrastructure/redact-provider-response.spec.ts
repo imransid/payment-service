@@ -18,4 +18,20 @@ describe('redactProviderResponse', () => {
       history: [{ status: 'CREATED', signature: '[REDACTED]' }],
     });
   });
+
+  it('removes other gateways key names, but keeps fields that only end in "key"', () => {
+    const result = redactProviderResponse({
+      authkey: 'echoed-auth-key',
+      store: { authKey: 'echoed-auth-key', remoteKey: 'echoed-remote-key' },
+      remote: { key: 'echoed-remote-key', KEY: 'echoed-remote-key' },
+      dedupeKey: 'telr:tx:A',
+    });
+
+    expect(result).toEqual({
+      authkey: '[REDACTED]',
+      store: { authKey: '[REDACTED]', remoteKey: '[REDACTED]' },
+      remote: { key: '[REDACTED]', KEY: '[REDACTED]' },
+      dedupeKey: 'telr:tx:A',
+    });
+  });
 });

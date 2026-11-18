@@ -2,6 +2,7 @@ import type { Clock } from '../../../../shared/domain/clock.js';
 import { Money } from '../../../../shared/domain/money.js';
 import type { CreateCheckoutInput } from '../../application/payment-provider.port.js';
 import { ProviderRequestError } from '../../application/provider-request.error.js';
+import { describeProviderContract } from '../payment-provider.contract.js';
 import { FakePaymentProvider } from './fake-payment.provider.js';
 
 class FixedClock implements Clock {
@@ -181,4 +182,12 @@ describe('FakePaymentProvider', () => {
       expect((error as ProviderRequestError).retryable).toBe(true);
     });
   });
+});
+
+// The shared rules every adapter must follow. The fake gateway calls no API and sends no
+// webhooks, so only the capability, credential and "no webhooks" rules apply.
+describeProviderContract('fake', {
+  makeAdapter: () =>
+    new FakePaymentProvider('http://localhost:8086', new FixedClock(NOW)),
+  credentials: {},
 });
