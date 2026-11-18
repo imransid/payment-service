@@ -14,15 +14,24 @@ interface FakeKashierSession {
   orderId: string;
 }
 
+/** One request exactly as the Kashier adapter sent it (body parsed from JSON, if any). */
+export interface RecordedKashierRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
 /**
  * A stand-in for Kashier's test API, for e2e tests. It answers the documented endpoints
  * (POST /v3/payment/sessions, GET /v3/payment/sessions/{id}/payment, PUT /v3/payment/refund/{orderId})
  * with the documented shapes, so the real Kashier adapter runs unchanged. Tests set session
  * statuses with setStatus(), choose the refund answer with `refundAnswer`, and switch the whole
- * API off with `down = true`.
+ * API off with `down = true`. Every request that reaches it is kept in `requests`, in order.
  */
 export class FakeKashier {
   readonly sessions = new Map<string, FakeKashierSession>();
+  readonly requests: RecordedKashierRequest[] = [];
   down = false;
   /** What the refund endpoint answers: the documented example with this status, or an HTTP error. */
   refundAnswer:
@@ -36,6 +45,15 @@ export class FakeKashier {
 
   readonly fetch: FetchFn = (url, init) => {
     if (this.down) return Promise.reject(new TypeError('fetch failed'));
+    this.requests.push({
+      method: init.method ?? 'GET',
+      url,
+      headers: { ...(init.headers as Record<string, string>) },
+      body:
+        typeof init.body === 'string'
+          ? (JSON.parse(init.body) as unknown)
+          : undefined,
+    });
     const path = new URL(url).pathname;
 
     if (init.method === 'POST' && path === '/v3/payment/sessions') {
