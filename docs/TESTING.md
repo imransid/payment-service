@@ -8,6 +8,7 @@ Run the commands from the project folder, unless a step says otherwise. The curl
 - Node 24 (`nvm use`);
 - Docker Desktop;
 - your Kashier **test mode** keys (dashboard, test mode: Secret Key, Payment API Key, Merchant ID `MID-...`);
+- for section 15, your Telr **test** store's keys;
 - a browser;
 - optionally Postman and ngrok.
 
@@ -370,6 +371,59 @@ Stop `npm run start:dev` first (the gate starts its own copy on port 8086).
   - every webhook sent, its tries and answers;
   - `POST .../resend` sends one again.
 - **Admin: Audit Log:** every admin action, with before and after (secrets masked).
+
+## 15. Telr (test mode)
+
+**What you need:** from Telr Merchant Admin, your **test** store's Store ID, the Hosted Payment Page authentication key, and the Transaction Advice secret. Never your portal login. For refunds also the Remote API key, which Telr support enables (it needs a fixed outbound IP).
+
+**Quick check, no browser:** put the values in `.env` (`TELR_TEST_STORE_ID`, `TELR_TEST_AUTH_KEY`, `TELR_TEST_ADVICE_SECRET`), then:
+
+```bash
+npx vitest run --config ./vitest.config.e2e.ts test/telr-live.e2e-spec.ts
+```
+Creates one real test order and reads it back. Pays nothing.
+- **Good:** 1 test passed.
+- **If it says "E..." from Telr:** the store ID or authentication key is wrong, or the store does not allow that currency (`TELR_TEST_CURRENCY`, default AED).
+
+**The full flow, by hand:**
+
+```bash
+curl -s -X POST $BASE/v1/admin/client-apps/$APP_ID/gateway-connections -H "x-admin-key: $ADMIN_KEY" -H 'content-type: application/json' -d '{"provider":"telr","mode":"test","label":"Telr test","priority":5,"supportedCurrencies":["AED"],"credentials":{"storeId":"YOUR_STORE_ID","authKey":"YOUR_AUTH_KEY","adviceSecret":"YOUR_ADVICE_SECRET"}}' | tee telr-conn.json | jq .
+```
+Adds Telr ahead of Kashier for AED (priority 5).
+- **Good:** 201, and `webhookUrl` ends in `/v1/webhooks/telr` (one URL for the whole store).
+
+```bash
+curl -s -X POST $BASE/v1/payments -H "x-api-key: $API_KEY" -H "Idempotency-Key: $(uuidgen)" -H 'content-type: application/json' -d '{"externalOrderId":"telr-'$(date +%s)'","amount":1000,"currency":"AED","customer":{"email":"you@example.com","reference":"cust-1"},"returnUrl":"https://shop.example.com/done"}' | tee telr-pay.json | jq '{paymentId, status, checkoutUrl}'
+```
+Creates a 10.00 AED payment on Telr. Open `checkoutUrl` in the browser.
+
+Telr test cards (docs.telr.com, test-cards; expiry: January of next year):
+
+| Card | CVV | Result |
+|---|---|---|
+| `4000 0000 0000 0002` | `123` | approved: SUCCEEDED |
+| `4000 0000 0000 0002` | `041` | insufficient funds: FAILED |
+| `4000 0000 0000 0002` | `321` | declined: FAILED |
+| `4000 0000 0000 0002` | `999` | **on hold**: PENDING with `pendingReason: ON_HOLD` |
+| `4111 1111 1111 1111` | any | shows the 3D Secure page |
+
+- **On hold:** `GET /v1/payments/<id>` shows `"pendingReason": "ON_HOLD"` and the app gets `payment.on_hold`. Accept or reject it in Telr Merchant Admin; the next reconciliation check (about every 10 minutes, `RECONCILE_RECHECK_MINUTES`) or a new advice makes it SUCCEEDED or FAILED. It is never expired while held.
+
+**Transaction Advice (webhook), with ngrok:** start ngrok as in 11b, then in Telr Merchant Admin, menu "Payment Page" or "Security", option "Transaction advice", set the URL to `https://<something>.ngrok-free.app/v1/webhooks/telr`. Pay again.
+- **Good:** the ngrok inspector shows `POST /v1/webhooks/telr` answered **200**; the stored event (`npm run db:studio`, `provider_webhook_events`) has no `bill_*` fields.
+- **If you get 401:** the advice secret on the connection is not the one Telr signs with, or the advice is for another store.
+- **Please note** the advice's `content-type` header in the ngrok inspector (Telr does not document it) and tell Claude.
+
+**Refund** (only with a Remote API key): add it to the connection (same store, so this is allowed), then refund:
+
+```bash
+curl -s -X PATCH $BASE/v1/admin/client-apps/$APP_ID/gateway-connections/$(jq -r .id telr-conn.json) -H "x-admin-key: $ADMIN_KEY" -H 'content-type: application/json' -d '{"credentials":{"storeId":"YOUR_STORE_ID","authKey":"YOUR_AUTH_KEY","adviceSecret":"YOUR_ADVICE_SECRET","remoteKey":"YOUR_REMOTE_KEY"}}' | jq .id
+curl -s -X POST $BASE/v1/payments/$(jq -r .paymentId telr-pay.json)/refunds -H "x-api-key: $API_KEY" -H "Idempotency-Key: $(uuidgen)" -H 'content-type: application/json' -d '{"amount":500}' | jq '{status, refund}'
+```
+- **Good:** `SUCCEEDED`. A refund needs the transaction ref from the Transaction Advice: without the advice set up, it fails with a clear message and no money moves.
+
+**Switching between Kashier and Telr:** see `docs/payments/switching-runbook.md`.
 
 ## Cleaning up
 

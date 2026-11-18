@@ -265,6 +265,7 @@ function attemptColumns(attempt: PaymentAttempt) {
     providerTransactionId: attempt.providerTransactionId,
     checkoutUrl: attempt.checkoutUrl,
     status: attempt.status,
+    pendingReason: attempt.pendingReason,
     failureCode: attempt.failureCode,
     failureMessage: attempt.failureMessage,
     paidAmountMinor: attempt.paidAmount
@@ -330,6 +331,7 @@ function toPayment(row: PaymentWithChildren | null): Payment | null {
         providerTransactionId: attempt.providerTransactionId,
         checkoutUrl: attempt.checkoutUrl,
         status: attempt.status,
+        pendingReason: attempt.pendingReason,
         failureCode: attempt.failureCode,
         failureMessage: attempt.failureMessage,
         paidAmount:

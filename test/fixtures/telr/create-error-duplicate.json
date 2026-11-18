@@ -1,0 +1,7 @@
+{
+  "method": "create",
+  "error": {
+    "message": "E56:Duplicate transaction",
+    "note": "Cart ID must be unique"
+  }
+}

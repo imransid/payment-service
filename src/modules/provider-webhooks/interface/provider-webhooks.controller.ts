@@ -8,6 +8,7 @@ import {
   Req,
 } from '@nestjs/common';
 import {
+  ApiConsumes,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -52,10 +53,40 @@ export class ProviderWebhooksController {
     description: 'Accepted (processed, or nothing to do). Empty body.',
   })
   @ApiStandardErrors(400, 401, 404, 409, 503)
-  async receive(
+  receive(
     @Param('provider') provider: string,
     @Param('connectionId') connectionId: string,
     @Req() req: RawBodyRequest<Request>,
+  ): Promise<void> {
+    return this.process(provider, connectionId, req);
+  }
+
+  @Post(':provider')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    operationId: 'receiveProviderAccountWebhook',
+    summary:
+      'Receive a webhook from a gateway with one URL per merchant account',
+    description:
+      "Called by the gateway, not by your app. For gateways whose webhook URL is set once per merchant account in their dashboard (Telr: the Transaction Advice URL, form or JSON body). Our order reference in the body (Telr: tran_cartid) leads to the payment attempt, and that attempt's connection checks the signature (Telr: tran_check, and tran_store must be the connection's store). After a valid webhook the real status is fetched from the gateway before anything changes. A repeated event gets an empty 200. Use the webhookUrl shown on the gateway connection.",
+  })
+  @ApiParam({ name: 'provider', example: 'telr' })
+  @ApiConsumes('application/x-www-form-urlencoded', 'application/json')
+  @ApiOkResponse({
+    description: 'Accepted (processed, or nothing to do). Empty body.',
+  })
+  @ApiStandardErrors(400, 401, 404, 503)
+  receiveForAccount(
+    @Param('provider') provider: string,
+    @Req() req: RawBodyRequest<Request>,
+  ): Promise<void> {
+    return this.process(provider, undefined, req);
+  }
+
+  private async process(
+    provider: string,
+    connectionId: string | undefined,
+    req: RawBodyRequest<Request>,
   ): Promise<void> {
     const result = await this.handle.execute({
       provider,

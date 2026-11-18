@@ -642,6 +642,76 @@
           "response": []
         },
         {
+          "name": "Add Telr test connection",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "    const env = pm.environment;",
+                  "    env.set('telrStoreIdToUse', env.get('telrStoreId') || '1');",
+                  "    env.set('telrAuthKeyToUse', env.get('telrAuthKey') || 'postman-placeholder-auth-key');",
+                  "    if (!env.get('telrAdviceSecret')) {",
+                  "      // The advice simulator signs with the same value, so it must be saved.",
+                  "      env.set('telrAdviceSecret', 'postman-placeholder-' + pm.variables.replaceIn('{{$guid}}'));",
+                  "    }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "    const body = pm.response.json();",
+                  "    pm.test('one webhook URL per store, without a connection id', () => {",
+                  "      pm.expect(body.webhookUrl.endsWith('/v1/webhooks/telr')).to.eql(true);",
+                  "    });",
+                  "    pm.environment.set('telrConnectionId', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"telr\",\n  \"mode\": \"test\",\n  \"label\": \"Telr test store\",\n  \"credentials\": {\n    \"storeId\": \"{{telrStoreIdToUse}}\",\n    \"authKey\": \"{{telrAuthKeyToUse}}\",\n    \"adviceSecret\": \"{{telrAdviceSecret}}\"\n  },\n  \"priority\": 30,\n  \"supportedCurrencies\": [\n    \"EGP\",\n    \"AED\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/gateway-connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "gateway-connections"
+              ]
+            },
+            "description": "operationId: createGatewayConnection\n\nUses telrStoreId, telrAuthKey and telrAdviceSecret from the environment (your Telr TEST store). When they are empty, placeholders are used: the connection then exists for the routing, kill switch and advice simulator requests, but cannot create real Telr orders. Not a fallback, so the payment folders never use it. Saves telrConnectionId."
+          },
+          "response": []
+        },
+        {
           "name": "List gateway connections",
           "event": [
             {
@@ -773,6 +843,267 @@
               ]
             },
             "description": "operationId: updateGatewayConnection"
+          },
+          "response": []
+        },
+        {
+          "name": "Preview routing (test, EGP)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('kashier first, then the fake fallback, no telr', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.error).to.eql(null);",
+                  "      pm.expect(body.connections.map((c) => c.provider)).to.eql(['kashier', 'fake']);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-apps/{{clientAppId}}/routing?mode=test&currency=EGP",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-apps",
+                "{{clientAppId}}",
+                "routing"
+              ],
+              "query": [
+                {
+                  "key": "mode",
+                  "value": "test"
+                },
+                {
+                  "key": "currency",
+                  "value": "EGP"
+                }
+              ]
+            },
+            "description": "operationId: previewClientAppRouting\n\nWhat a new test EGP payment would try now: Kashier (priority 10), then the fake gateway (fallback). Telr is not a fallback, so it is not listed."
+          },
+          "response": []
+        },
+        {
+          "name": "Kill switch without naming yourself (expects 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('error code is ADMIN_ACTOR_REQUIRED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('ADMIN_ACTOR_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false,\n  \"reason\": \"Postman check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/providers/telr/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "providers",
+                "telr",
+                "status"
+              ]
+            },
+            "description": "operationId: setPaymentProviderStatus\n\nA deployment-wide change must name the person (x-admin-actor)."
+          },
+          "response": []
+        },
+        {
+          "name": "Switch Telr off (kill switch)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('telr is off, with the reason', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.isEnabled).to.eql(false);",
+                  "      pm.expect(body.reason).to.eql('Postman check');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "x-admin-actor",
+                "value": "postman"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false,\n  \"reason\": \"Postman check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/providers/telr/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "providers",
+                "telr",
+                "status"
+              ]
+            },
+            "description": "operationId: setPaymentProviderStatus\n\nNew payments of every app skip Telr from now on; old Telr payments keep working."
+          },
+          "response": []
+        },
+        {
+          "name": "List payment providers: Telr is off",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('telr shows as switched off', () => {",
+                  "      const telr = pm.response.json().items.find((p) => p.name === 'telr');",
+                  "      pm.expect(telr.isEnabled).to.eql(false);",
+                  "      pm.expect(telr.disabledReason).to.eql('Postman check');",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/providers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "providers"
+              ]
+            },
+            "description": "operationId: listPaymentProviders"
+          },
+          "response": []
+        },
+        {
+          "name": "Switch Telr on again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    pm.test('telr is on, and the reason is gone', () => {",
+                  "      const body = pm.response.json();",
+                  "      pm.expect(body.isEnabled).to.eql(true);",
+                  "      pm.expect(body.reason).to.eql(null);",
+                  "    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "x-admin-actor",
+                "value": "postman"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/providers/telr/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "providers",
+                "telr",
+                "status"
+              ]
+            },
+            "description": "operationId: setPaymentProviderStatus"
           },
           "response": []
         },
@@ -2912,7 +3243,7 @@
     },
     {
       "name": "04 Webhook simulator",
-      "description": "Sends fake Kashier webhooks to our own endpoint, signed exactly like Kashier does with kashierPaymentApiKey (the Payment API Key of the Kashier connection from 00 Setup). Valid signature (200), the same event again (409), broken signature (401). Lets you test webhooks without ngrok. If 01 Happy path ran with paymentProvider = kashier, the webhook targets that real attempt, and the service double checks with Kashier before changing anything.",
+      "description": "Sends fake gateway webhooks to our own endpoints. Kashier: signed exactly like Kashier does with kashierPaymentApiKey (the Payment API Key of the Kashier connection from 00 Setup). Valid signature (200), the same event again (409), broken signature (401). Lets you test webhooks without ngrok. If 01 Happy path ran with paymentProvider = kashier, the webhook targets that real attempt, and the service double checks with Kashier before changing anything. Telr: a Transaction Advice signed with telrAdviceSecret (tran_check, SHA1).",
       "auth": {
         "type": "noauth"
       },
@@ -3159,6 +3490,99 @@
               ]
             },
             "description": "operationId: receiveProviderWebhook\n\nA changed signature must be rejected and change nothing."
+          },
+          "response": []
+        },
+        {
+          "name": "Telr Transaction Advice",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const env = pm.environment;",
+                  "// A Transaction Advice like Telr's. telrCartId: the attempt id of a real Telr test payment,",
+                  "// if you made one; otherwise an unknown cart (the service then answers 404).",
+                  "const advice = {",
+                  "  tran_store: env.get('telrStoreIdToUse') || '1',",
+                  "  tran_type: 'sale',",
+                  "  tran_class: 'ecom',",
+                  "  tran_test: '1',",
+                  "  tran_ref: String(Date.now()).slice(-12),",
+                  "  tran_currency: 'EGP',",
+                  "  tran_amount: '100.00',",
+                  "  tran_cartid: env.get('telrCartId') || 'postman-unknown-' + pm.variables.replaceIn('{{$guid}}'),",
+                  "  tran_desc: 'Postman advice',",
+                  "  tran_status: 'A',",
+                  "  tran_authcode: '123456',",
+                  "  tran_authmessage: 'Authorised',",
+                  "};",
+                  "// tran_check: SHA1 of the advice secret and 14 fields joined with \":\" (docs.telr.com, webhook).",
+                  "const signed = ['tran_store', 'tran_type', 'tran_class', 'tran_test', 'tran_ref', 'tran_prevref',",
+                  "  'tran_firstref', 'tran_currency', 'tran_amount', 'tran_cartid', 'tran_desc', 'tran_status',",
+                  "  'tran_authcode', 'tran_authmessage'];",
+                  "const text = [env.get('telrAdviceSecret'), ...signed.map((name) => advice[name] || '')].join(':');",
+                  "advice.tran_check = CryptoJS.SHA1(text).toString(CryptoJS.enc.Hex);",
+                  "env.set('telrAdviceBody', JSON.stringify(advice));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "    if (pm.environment.get('telrCartId')) {",
+                  "      ",
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "    } else {",
+                  "      ",
+                  "pm.test('status is 404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test('error code is WEBHOOK_ENDPOINT_NOT_FOUND', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('WEBHOOK_ENDPOINT_NOT_FOUND');",
+                  "});",
+                  "",
+                  "    }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{telrAdviceBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/webhooks/telr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "telr"
+              ]
+            },
+            "description": "operationId: receiveProviderAccountWebhook\n\nOne URL per Telr store: the cart id in the body leads to the attempt, whose connection checks tran_check. Sent as JSON here (Telr may also send a form; both are accepted). Without telrCartId the cart is unknown: 404. Set telrCartId to the attempt id of a real Telr test payment to see 200 (the service then double checks with Telr)."
           },
           "response": []
         }

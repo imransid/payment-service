@@ -1,0 +1,17 @@
+{
+  "method": "check",
+  "trace": "4001/23629/5c8a1b2e",
+  "order": {
+    "ref": "OrderRef",
+    "url": "https://secure.telr.com/gateway/process.html?o=OrderRef",
+    "cartid": "cart-1",
+    "test": 1,
+    "amount": "150.00",
+    "currency": "AED",
+    "description": "Test order",
+    "status": {
+      "code": 1,
+      "text": "Pending"
+    }
+  }
+}

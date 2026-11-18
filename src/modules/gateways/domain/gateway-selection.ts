@@ -22,7 +22,7 @@ export interface SelectionCriteria {
   requestedProvider?: string;
   /** True when the payment has a payee with a gateway account (marketplace). */
   needsConnectedAccount: boolean;
-  /** Providers that have an adapter in this deployment. */
+  /** Providers usable now: an adapter exists in this deployment and it is not switched off. */
   knownProviders: ReadonlySet<string>;
 }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Method>MPGS_RequestAuth</Method>
+  <Trace>1675709/20241126/1234</Trace>
+  <Error>
+    <Message>DECLINED</Message>
+    <Code>05</Code>
+    <Note>Do not honour</Note>
+  </Error>
+</Response>

@@ -263,6 +263,48 @@ describe('Payment', () => {
     );
   });
 
+  describe('on hold', () => {
+    it('stays PENDING, remembers why, and tells the client app once', () => {
+      const payment = newPayment();
+      payment.pullEvents();
+      const attemptId = start(payment);
+      payment.pullEvents();
+
+      expect(
+        payment.applyAttemptOutcome(attemptId, { status: 'ON_HOLD' }, later(2)),
+      ).toBe(true);
+      expect(
+        payment.applyAttemptOutcome(attemptId, { status: 'ON_HOLD' }, later(3)),
+      ).toBe(false);
+
+      expect(payment.status).toBe('PENDING');
+      expect(payment.findAttempt(attemptId).pendingReason).toBe('ON_HOLD');
+      expect(eventTypes(payment)).toEqual(['PaymentOnHold']);
+    });
+
+    it('clears the reason once the gateway decides', () => {
+      const payment = newPayment();
+      const attemptId = start(payment);
+      payment.applyAttemptOutcome(attemptId, { status: 'ON_HOLD' }, later(2));
+
+      payment.applyAttemptOutcome(attemptId, success(), later(30));
+
+      expect(payment.status).toBe('SUCCEEDED');
+      expect(payment.findAttempt(attemptId).pendingReason).toBeNull();
+    });
+
+    it('never puts a finished attempt on hold', () => {
+      const payment = newPayment();
+      const attemptId = start(payment);
+      payment.applyAttemptOutcome(attemptId, { status: 'FAILED' }, later(2));
+
+      expect(
+        payment.applyAttemptOutcome(attemptId, { status: 'ON_HOLD' }, later(3)),
+      ).toBe(false);
+      expect(payment.findAttempt(attemptId).pendingReason).toBeNull();
+    });
+  });
+
   describe('failure and expiry', () => {
     it('fails when the current attempt fails', () => {
       const payment = newPayment();

@@ -145,8 +145,13 @@ interface PaymentProviderPort {
   refund(input: RefundInput, creds: DecryptedCredentials): Promise<ProviderRefundResult>;
   verifyWebhook(rawBody: Buffer, headers: Record<string, string>, creds: DecryptedCredentials): boolean;
   parseWebhook(body: unknown): NormalizedProviderEvent;
+  accountRef(creds: DecryptedCredentials): string;          // merchant account, not secret
+  peekOrderReference?(body: unknown): string | undefined;   // per-account webhook URLs
+  sanitizeWebhookPayload?(body: unknown): unknown;          // drop personal data before storage
 }
 ```
+
+Capabilities also declare `enforcesCheckoutExpiry` and a webhook profile (`routing`: per connection or per merchant account, `duplicateStatus`: 200 or 409, `bodyFormats`). Normalized statuses include `ON_HOLD` (authorised, held for review at the gateway). Every adapter passes the shared contract suite (`src/modules/gateways/providers/payment-provider.contract.ts`).
 
 - A `ProviderRegistry` maps `ProviderName` to its adapter. Adding a gateway = write an adapter + register it. Nothing else changes.
 - A `GatewaySelector` picks the connection for a payment: if the client request names a provider, use that connection (if enabled for that app); otherwise use the app's highest-priority enabled connection that supports the currency. If session creation fails with a retryable error and another connection is configured as fallback, try the next one and record both attempts.
@@ -166,6 +171,19 @@ Use the Payment Sessions flow (hosted checkout). Facts from the Kashier docs:
 - Webhook responses: return 200 quickly with no body. Return 409 for an event already processed. Anything else (or slower than 30 seconds) makes Kashier retry, up to 10 times with backoff.
 - Test card: `5123450000000008`, expiry `06/25`, CVV `100` gives APPROVED. In test mode the expiry date selects the outcome, so other expiry dates give declines on purpose (useful for failure tests). Note: `06/25` is in the past as of 2026-10-28. Verify on the real run in Phase 6 that it still gives APPROVED.
 - Refunds: check the Kashier docs for the exact refund endpoint before implementing. If not sure, stop and ask Rafa.
+
+## 7a. Telr adapter details (second provider)
+
+Classic Hosted Payment Page. Every field and its source: `docs/learning/phase-13-telr.md`.
+
+- One host, `https://secure.telr.com`; test mode is `order.test = "1"`.
+- Create and check: `POST /gateway/order.json` (`method` "create" or "check", `store`, `authkey`). Errors come with HTTP 200 as `{ error: { message, note } }`.
+- Order status: 3 paid, 2 authorised but held (ON_HOLD), 1 and 4 pending, -1 expired, -2 cancelled, -3 declined, -4 and unknown codes pending.
+- Transaction Advice: one URL per store (`POST /v1/webhooks/telr`), form or JSON body, `tran_check` = SHA1 of the advice secret and 14 fields; `tran_store` must be the connection's store; duplicates answered 200.
+- Refunds: Remote API, XML, against the transaction ref recorded from the verified advice. Needs the optional `remoteKey` credential (Telr enables the Remote API on request; it needs a fixed outbound IP).
+- No expiry field: reconciliation's late sweep asks again for 24 hours after we expire a checkout.
+
+Switching gateways: `docs/payments/switching-runbook.md`.
 
 ## 8. Security requirements
 
@@ -432,6 +450,15 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | 2026-10-28 | `TRUST_PROXY_HOPS` setting (default 0) sets Express `trust proxy` | Behind a load balancer, per-IP limits and logs must use the client IP, not the balancer's. |
 | 2026-10-28 | 429 and 500 are documented on every endpoint by `@ApiStandardErrors`, checked by the docs guard | Every request is rate limited and any request can fail. |
 
+| 2026-11-18 | Provider port extended additively (`ON_HOLD`, webhook profile, `enforcesCheckoutExpiry`, `accountRef`, optional `peekOrderReference` and `sanitizeWebhookPayload`) | Telr differs from Kashier in exactly these points; the core never names a gateway. |
+| 2026-11-18 | "On hold" is PENDING with `pendingReason: ON_HOLD` and a `payment.on_hold` webhook, not a new payment status | Additive for client apps; the state machine is unchanged. |
+| 2026-11-18 | Kill switch per provider in the database (`provider_settings`), falls back to the next connection; no env default provider | Credentials live per app; a DB switch works without a deploy; an outage at one gateway should not stop apps that have a second one. |
+| 2026-11-18 | Credentials of another merchant account are refused on a connection with payments (409 `GATEWAY_ACCOUNT_CHANGE_NOT_ALLOWED`) | Old payments are checked and refunded with the connection's credentials and must stay on their account. |
+| 2026-11-18 | Webhooks keep "confirm with the gateway, then answer" for every gateway | One code path; a failed check answers 503 so the gateway retries, and reconciliation catches up. |
+| 2026-11-18 | Late sweep: attempts we expired are asked again hourly for 24 hours, only for gateways with `enforcesCheckoutExpiry: false` | Telr orders stay payable after our expiry; Kashier closes the session itself. |
+| 2026-11-18 | Telr XML refund answers read with a small tag reader, no XML library | Flat, documented answers; no new dependency. |
+| 2026-11-18 | An advice for an unknown cart is answered 404 (Telr retries twice, then stops) | Same path as an unknown connection; no credentials to verify it with. |
+
 ## 15. Open questions
 
 | Question | Needed by |
@@ -446,3 +473,11 @@ Rule for every phase from Phase 3 on: any new endpoint is fully documented in Sw
 | Kashier: for a full refund, send `transaction: {}`, no `transaction`, or the full amount? We send the full amount. | Ask Kashier |
 | Kashier: payload of `refund` / `partial_refund` webhooks (no example published), so they could settle PENDING refunds automatically. | Ask Kashier |
 | Kashier: an endpoint to read one refund's status (for PENDING refunds). Not found in the docs. | Ask Kashier |
+| Telr: the Transaction Advice content type (form or JSON). Both are accepted. | Telr test-mode run |
+| Telr: which Merchant Admin secret signs `tran_check`. | Telr test-mode run |
+| Telr: does `check` ever return `order.transaction` (the transaction ref)? Refunds use the ref from the advice until then. | Telr test-mode run |
+| Telr: meaning of order status -4 "Replaced" (treated as pending). | Ask Telr |
+| Telr: amount format for 0- and 3-decimal currencies (JPY, KWD, BHD, OMR, JOD). | Telr test-mode run |
+| Telr: the real XML refund answer, and the HTTP status of a decline. | Telr test-mode run |
+| Telr: can staging and production use separate stores (one advice URL per store)? | Ask Telr |
+| Telr: is the Remote API enabled for our store, and from which fixed IP? | Ask Telr |

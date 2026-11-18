@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-17
 - **Branch audited:** `build/phases-2-12` (last commit `5c8854d`)
-- **Status:** plan only. No code, config, schema or package was changed. Waiting for Rafa's approval.
+- **Status:** approved and implemented on 2026-11-18 (steps 1 to 10). Where the code differs from this plan, see "Implementation notes" at the end.
 - **How to read references:** `path:line` is relative to the repo root. "not found" means I looked and it does not exist.
 - **Telr facts:** checked on docs.telr.com on 2026-11-17 (pages listed in the appendix). No Telr API was called.
 
@@ -1116,3 +1116,21 @@ Page index: `https://docs.telr.com/llms.txt`.
 5. the amount format for 0-decimal and 3-decimal currencies;
 6. how long `order.ref` stays valid;
 7. what Telr posts to the per-order `webhooks` URLs.
+
+---
+
+## Implementation notes (2026-11-18)
+
+Built as planned, with these simplifications (less code, same safety):
+
+1. **Kill switch in selection:** no new filter. The selector passes "registered and not switched off" as the known providers, so the existing rules already fall back, or fail fast for a named provider.
+2. **Capability filter at selection (A.3, item 2):** not added. Saving a connection already refuses currencies the adapter does not support.
+3. **`routing.changed` audit entries (B.5):** not added. Connection changes and the kill switch are audit-logged with before and after, and the routing preview shows the effect.
+4. **Routing preview:** shows the connections in order, or the error. It does not explain each connection that was left out.
+5. **Unknown cart in a Telr advice:** answered 404, like an unknown connection, instead of 200. Telr retries twice, then stops.
+6. **Reconciliation:** the late sweep uses constants (24 hours, every 60 minutes) instead of env settings; no hold alert after N hours; no "failed webhook first" (Telr retries, and the next run catches up).
+7. **Telr create:** no `customer` object. It is not in the create schema the docs list.
+8. **Telr refunds:** the XML answer is read with a small tag reader; no `fast-xml-parser` dependency.
+9. **HttpClient:** `safeToRetry` only; no `form` option (not needed).
+10. **Contract suite:** `src/modules/gateways/providers/payment-provider.contract.ts`, excluded from the build by name (`*.contract.ts`).
+11. **Migration:** generated with `prisma migrate diff`, because `prisma migrate dev` needs an interactive terminal. The SQL is the one in C.2.

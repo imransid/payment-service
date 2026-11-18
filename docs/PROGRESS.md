@@ -73,3 +73,12 @@ If context is lost: read `CLAUDE.md`, `docs/SPEC.md` and this file, then continu
 ## Next step
 
 Run complete. `docs/BUILD_REPORT.md` (results, decisions, open questions) and `docs/TESTING.md` (manual guide) are written. Rafa's manual steps: pay a Kashier test checkout with the test card (confirm `06/25`), real webhooks through ngrok, a real Kashier test refund, and the optional live sandbox test. Start with `docs/TESTING.md`.
+
+## Provider switching and Telr (2026-11-18)
+
+Plan: `docs/payments/provider-switch-plan.md` (approved). Steps 1 and 2 committed (`a025508`, `4c68140`). Steps 3 to 10 done in one run on Rafa's request ("finish everything, then let me know"), not committed yet: Rafa commits.
+
+- Migration `20261118120000_provider_switching` applied to the dev database (the test database gets it from the e2e setup).
+- Telr built from docs.telr.com only; no Telr API called. `test/telr-live.e2e-spec.ts` runs once `TELR_TEST_*` are filled in `.env`.
+- Where the code is simpler than the plan: "Implementation notes" at the end of the plan.
+- Next: Rafa fills `TELR_TEST_*` (store ID, auth key, advice secret; never the portal login), runs `docs/TESTING.md` section 15, and reports the open Telr questions (SPEC section 15).

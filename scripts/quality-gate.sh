@@ -46,6 +46,9 @@ npx newman run postman/payment-service.postman_collection.json \
   --env-var "kashierPaymentApiKey=$(env_value KASHIER_TEST_API_KEY)" \
   --env-var "kashierSecretKey=$(env_value KASHIER_TEST_SECRET_KEY)" \
   --env-var "kashierMerchantId=$(env_value KASHIER_TEST_MERCHANT_ID)" \
+  --env-var "telrStoreId=$(env_value TELR_TEST_STORE_ID)" \
+  --env-var "telrAuthKey=$(env_value TELR_TEST_AUTH_KEY)" \
+  --env-var "telrAdviceSecret=$(env_value TELR_TEST_ADVICE_SECRET)" \
   -r cli,junit --reporter-junit-export reports/postman-junit.xml
 kill "$APP_PID" 2>/dev/null || true
 

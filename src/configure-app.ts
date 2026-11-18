@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import { type NestApplicationOptions, VersioningType } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
@@ -12,7 +13,8 @@ export const APP_OPTIONS: NestApplicationOptions = {
   bufferLogs: true,
   // Keep the exact request bytes on req.rawBody. Webhook signatures (Phase 8) are checked against them.
   rawBody: true,
-  // configureApp registers the JSON parser itself, with our size limit. No other body types are accepted.
+  // configureApp registers the body parsers itself, with our size limit: JSON everywhere, and
+  // form bodies for gateway webhooks only.
   bodyParser: false,
 };
 
@@ -30,7 +32,17 @@ export function configureApp(
   app.use(correlationIdMiddleware); // first, so every response, even an early error, carries the id
   app.use(helmet());
   app.useBodyParser('json', { limit: config.bodyLimit });
-  app.use(bodyParserErrorsMiddleware); // must come right after the body parser
+  // Form bodies only for gateway webhooks (Telr's Transaction Advice). The API itself is JSON only.
+  app.useBodyParser('urlencoded', {
+    limit: config.bodyLimit,
+    extended: false,
+    type: (req: IncomingMessage) =>
+      (req.url ?? '').startsWith('/v1/webhooks/') &&
+      (req.headers['content-type'] ?? '').startsWith(
+        'application/x-www-form-urlencoded',
+      ),
+  });
+  app.use(bodyParserErrorsMiddleware); // must come right after the body parsers
   app.enableVersioning({ type: VersioningType.URI }); // controllers with version '1' get /v1/...
   // On SIGTERM (docker stop, deploys): stop jobs, let them finish, then close the database.
   app.enableShutdownHooks();

@@ -24,8 +24,15 @@ export class PaymentStatusSync {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  /** Reads the attempt's status from its gateway and applies it. Gateway errors are thrown. */
-  async syncAttempt(attemptId: string): Promise<Payment> {
+  /**
+   * Reads the attempt's status from its gateway and applies it. Gateway errors are thrown.
+   * verifiedTransactionRef: the paying transaction's id from a VERIFIED webhook, for gateways
+   * whose status answer does not carry it (Telr). Refunds need it.
+   */
+  async syncAttempt(
+    attemptId: string,
+    verifiedTransactionRef?: string,
+  ): Promise<Payment> {
     const payment = await this.load(attemptId);
     const attempt = payment.findAttempt(attemptId);
     if (!attempt.providerSessionId) return payment; // never reached the gateway
@@ -49,7 +56,9 @@ export class PaymentStatusSync {
       this.cipher.decrypt(connection.id, connection.credentials),
     );
     await this.payments.recordProviderResponse(attemptId, status.raw);
-    return this.applyOutcome(attemptId, toOutcome(status));
+    const outcome = toOutcome(status);
+    outcome.providerTransactionId ??= verifiedTransactionRef;
+    return this.applyOutcome(attemptId, outcome);
   }
 
   /** Applies an outcome to an attempt, reloading and retrying if another worker saved first. */
@@ -76,8 +85,7 @@ export class PaymentStatusSync {
 
 export function toOutcome(status: ProviderPaymentStatus): AttemptOutcome {
   return {
-    // Held at the gateway: not paid, not failed, so the attempt simply stays pending.
-    status: status.status === 'ON_HOLD' ? 'PENDING' : status.status,
+    status: status.status,
     paidAmount: status.paidAmount,
     providerOrderId: status.providerOrderId,
     providerTransactionId: status.providerTransactionId,

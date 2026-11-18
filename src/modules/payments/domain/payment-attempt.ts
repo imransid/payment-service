@@ -3,6 +3,9 @@ import type { Money } from '../../../shared/domain/money.js';
 export type AttemptStatus =
   'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
 
+/** Why a PENDING attempt is still pending. ON_HOLD: authorised, held for review at the gateway. */
+export type AttemptPendingReason = 'ON_HOLD';
+
 export interface PaymentAttemptProps {
   id: string;
   gatewayConnectionId: string;
@@ -14,6 +17,7 @@ export interface PaymentAttemptProps {
   providerTransactionId: string | null;
   checkoutUrl: string | null;
   status: AttemptStatus;
+  pendingReason: AttemptPendingReason | null;
   failureCode: string | null;
   failureMessage: string | null;
   /** What the gateway says was paid, once it reports success. */
@@ -60,6 +64,9 @@ export class PaymentAttempt {
   get status(): AttemptStatus {
     return this.props.status;
   }
+  get pendingReason(): AttemptPendingReason | null {
+    return this.props.pendingReason;
+  }
   get failureCode(): string | null {
     return this.props.failureCode;
   }
@@ -91,8 +98,16 @@ export class PaymentAttempt {
       refs.providerTransactionId ?? this.props.providerTransactionId;
   }
 
+  /** The gateway holds the payment for review. Returns false if it was already known. */
+  markOnHold(): boolean {
+    if (this.props.pendingReason === 'ON_HOLD') return false;
+    this.props.pendingReason = 'ON_HOLD';
+    return true;
+  }
+
   markSucceeded(paidAmount: Money | null): void {
     this.props.status = 'SUCCEEDED';
+    this.props.pendingReason = null;
     this.props.paidAmount = paidAmount;
     this.props.failureCode = null;
     this.props.failureMessage = null;
@@ -103,6 +118,7 @@ export class PaymentAttempt {
     failure?: { code?: string; message?: string },
   ): void {
     this.props.status = status;
+    this.props.pendingReason = null;
     this.props.failureCode = failure?.code ?? this.props.failureCode;
     this.props.failureMessage = failure?.message ?? this.props.failureMessage;
   }

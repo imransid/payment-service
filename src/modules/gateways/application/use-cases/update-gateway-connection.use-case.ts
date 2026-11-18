@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AuditContext } from '../../../../shared/application/audit-context.js';
 import { UnitOfWork } from '../../../../shared/application/unit-of-work.js';
+import { DomainError } from '../../../../shared/domain/domain-error.js';
 import { AuditTrail } from '../../../audit/application/audit-trail.js';
 import { assertSettingsFitProvider, auditView } from '../connection-rules.js';
 import { CredentialsCipher } from '../credentials-cipher.js';
@@ -61,10 +62,22 @@ export class UpdateGatewayConnectionUseCase {
         supportsConnectedAccounts: input.supportsConnectedAccounts,
       };
       if (input.credentials !== undefined) {
-        changes.credentials = this.cipher.encrypt(
-          id,
-          provider.validateCredentials(input.credentials),
+        const credentials = provider.validateCredentials(input.credentials);
+        // Old payments are checked and refunded with this connection's credentials, so they
+        // must stay on the same merchant account. A new key for the same account is fine.
+        const oldAccount = provider.accountRef(
+          this.cipher.decrypt(id, before.credentials),
         );
+        if (
+          provider.accountRef(credentials) !== oldAccount &&
+          (await this.connections.hasAttempts(id))
+        ) {
+          throw new DomainError(
+            'GATEWAY_ACCOUNT_CHANGE_NOT_ALLOWED',
+            'These credentials belong to another merchant account, and this connection already has payments. Create a new connection instead.',
+          );
+        }
+        changes.credentials = this.cipher.encrypt(id, credentials);
       }
 
       const after = await this.connections.update(id, changes);

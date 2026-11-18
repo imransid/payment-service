@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<remote>
+  <auth>
+    <status>A</status>
+    <code>123456</code>
+    <message>Authorised</message>
+    <tranref>040023658234</tranref>
+    <cvv>X</cvv>
+    <avs>X</avs>
+    <cartid>cart-1</cartid>
+    <trace>4001/23629/5c8a1b2e</trace>
+  </auth>
+  <payment>
+    <code>4</code>
+    <description>4111 11## #### 1111</description>
+    <card_end>1111</card_end>
+    <card_bin>411111</card_bin>
+    <card_country>US</card_country>
+  </payment>
+</remote>

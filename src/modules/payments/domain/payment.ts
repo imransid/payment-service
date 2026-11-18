@@ -85,7 +85,9 @@ export interface FailedCheckoutInput {
 
 /** What a gateway says about one attempt, already translated to our words by the adapter. */
 export interface AttemptOutcome {
-  status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+  /** ON_HOLD: authorised but held for review at the gateway. The payment stays PENDING. */
+  status:
+    'PENDING' | 'ON_HOLD' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
   paidAmount?: Money;
   providerOrderId?: string;
   providerTransactionId?: string;
@@ -289,6 +291,7 @@ export class Payment extends AggregateRoot<PaymentDomainEvent> {
         providerTransactionId: null,
         checkoutUrl: null,
         status: 'FAILED',
+        pendingReason: null,
         failureCode: input.failureCode,
         failureMessage: input.failureMessage,
         paidAmount: null,
@@ -307,6 +310,7 @@ export class Payment extends AggregateRoot<PaymentDomainEvent> {
       providerOrderId: null,
       providerTransactionId: null,
       status: 'PENDING',
+      pendingReason: null,
       failureCode: null,
       failureMessage: null,
       paidAmount: null,
@@ -333,11 +337,26 @@ export class Payment extends AggregateRoot<PaymentDomainEvent> {
       case 'PENDING':
         this.touch(now);
         return false;
+      case 'ON_HOLD':
+        return this.applyHold(attempt, now);
       case 'SUCCEEDED':
         return this.applySuccess(attempt, outcome.paidAmount ?? null, now);
       default:
         return this.applyEnd(attempt, outcome.status, outcome, now);
     }
+  }
+
+  /** Held for review at the gateway: still pending, but the client app is told once. */
+  private applyHold(attempt: PaymentAttempt, now: Date): boolean {
+    if (attempt.isFinal || !attempt.markOnHold()) return false;
+    this.touch(now);
+    if (this.status === 'PENDING' && this.currentAttempt?.id === attempt.id) {
+      this.emit('PaymentOnHold', now, {
+        attemptId: attempt.id,
+        provider: attempt.provider,
+      });
+    }
+    return true;
   }
 
   private applySuccess(

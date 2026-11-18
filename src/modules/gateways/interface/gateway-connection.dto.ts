@@ -236,9 +236,85 @@ export class PaymentProviderDto {
     type: [String],
   })
   credentialFields: string[];
+
+  /** false: switched off with the kill switch. New payments skip it; old ones keep using it. */
+  @ApiProperty({ example: true })
+  isEnabled: boolean;
+
+  /** Why it was switched off. */
+  @ApiPropertyOptional({ example: null, nullable: true, type: String })
+  disabledReason: string | null;
 }
 
 export class PaymentProviderListDto {
   @ApiProperty({ type: [PaymentProviderDto] })
   items: PaymentProviderDto[];
+}
+
+export class SetProviderStatusDto {
+  /** false switches the provider off for new payments of every client app. */
+  @ApiProperty({ example: false })
+  @IsBoolean()
+  enabled: boolean;
+
+  /** Why, shown to admins. Kept only while the provider is switched off. */
+  @ApiPropertyOptional({ example: 'Telr outage', maxLength: 200 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
+}
+
+export class ProviderStatusDto {
+  @ApiProperty({ example: 'telr' })
+  provider: string;
+
+  @ApiProperty({ example: false })
+  isEnabled: boolean;
+
+  @ApiPropertyOptional({
+    example: 'Telr outage',
+    nullable: true,
+    type: String,
+  })
+  reason: string | null;
+
+  @ApiProperty({ example: '2026-11-18T10:00:00.000Z' })
+  updatedAt: Date;
+}
+
+export class RoutingQueryDto {
+  @ApiProperty({ example: 'live', enum: MODES })
+  @IsIn(MODES)
+  mode: 'test' | 'live';
+
+  @ApiProperty({ example: 'EGP' })
+  @Matches(/^[A-Z]{3}$/, { message: 'currency must be a 3 letter code' })
+  currency: string;
+}
+
+export class RoutingErrorDto {
+  @ApiProperty({ example: 'NO_GATEWAY_AVAILABLE' })
+  code: string;
+
+  @ApiProperty({
+    example: 'No enabled live gateway connection supports EGP',
+  })
+  message: string;
+}
+
+export class RoutingPreviewDto {
+  @ApiProperty({ example: 'live', enum: MODES })
+  mode: 'test' | 'live';
+
+  @ApiProperty({ example: 'EGP' })
+  currency: string;
+
+  /** What a new payment would try now, in order: primary first, then fallbacks. */
+  @ApiProperty({ type: [GatewayConnectionDto] })
+  connections: GatewayConnectionDto[];
+
+  /** Why no connection fits, or null. */
+  @ApiPropertyOptional({ type: RoutingErrorDto, nullable: true })
+  error: RoutingErrorDto | null;
 }

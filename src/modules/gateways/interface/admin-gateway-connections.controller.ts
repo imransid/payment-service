@@ -9,6 +9,8 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBody,
@@ -16,6 +18,7 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { AppConfig } from '../../../config/app-config.js';
@@ -28,16 +31,23 @@ import { ApiStandardErrors } from '../../../shared/interface/swagger/api-standar
 import { ApiTag } from '../../../shared/interface/swagger/api-tags.js';
 import type { GatewayConnectionRecord } from '../application/gateway-connection.repository.js';
 import { ProviderRegistry } from '../application/provider-registry.js';
+import { ProviderSettingsRepository } from '../application/provider-settings.repository.js';
 import { providerWebhookUrl } from '../application/webhook-url.js';
 import { CreateGatewayConnectionUseCase } from '../application/use-cases/create-gateway-connection.use-case.js';
 import { DeleteGatewayConnectionUseCase } from '../application/use-cases/delete-gateway-connection.use-case.js';
+import { PreviewRoutingUseCase } from '../application/use-cases/preview-routing.use-case.js';
 import { QueryGatewayConnectionsUseCase } from '../application/use-cases/query-gateway-connections.use-case.js';
+import { SetProviderStatusUseCase } from '../application/use-cases/set-provider-status.use-case.js';
 import { UpdateGatewayConnectionUseCase } from '../application/use-cases/update-gateway-connection.use-case.js';
 import {
   CreateGatewayConnectionDto,
   GatewayConnectionDto,
   GatewayConnectionListDto,
   PaymentProviderListDto,
+  ProviderStatusDto,
+  RoutingPreviewDto,
+  RoutingQueryDto,
+  SetProviderStatusDto,
   UpdateGatewayConnectionDto,
 } from './gateway-connection.dto.js';
 
@@ -52,6 +62,9 @@ export class AdminGatewayConnectionsController {
     private readonly queryConnections: QueryGatewayConnectionsUseCase,
     private readonly updateConnection: UpdateGatewayConnectionUseCase,
     private readonly deleteConnection: DeleteGatewayConnectionUseCase,
+    private readonly setProviderStatus: SetProviderStatusUseCase,
+    private readonly previewRouting: PreviewRoutingUseCase,
+    private readonly providerSettings: ProviderSettingsRepository,
     private readonly registry: ProviderRegistry,
     private readonly config: AppConfig,
   ) {}
@@ -61,17 +74,19 @@ export class AdminGatewayConnectionsController {
     operationId: 'listPaymentProviders',
     summary: 'List available payment providers',
     description:
-      'The gateway adapters in this deployment, what they can do, and which credential fields they need.',
+      'The gateway adapters in this deployment, what they can do, which credential fields they need, and whether they are switched off (kill switch).',
   })
   @ApiOkResponse({
     type: PaymentProviderListDto,
     description: 'Available providers.',
   })
   @ApiStandardErrors(401)
-  listProviders(): PaymentProviderListDto {
+  async listProviders(): Promise<PaymentProviderListDto> {
+    const settings = await this.providerSettings.list();
     return {
       items: this.registry.list().map((provider) => {
         const capabilities = provider.capabilities();
+        const setting = settings.find((s) => s.provider === provider.name);
         return {
           name: provider.name,
           refunds: capabilities.refunds,
@@ -80,8 +95,71 @@ export class AdminGatewayConnectionsController {
           currencies: [...capabilities.currencies],
           methods: [...capabilities.methods],
           credentialFields: [...capabilities.credentialFields],
+          isEnabled: setting?.isEnabled ?? true,
+          disabledReason: setting?.reason ?? null,
         };
       }),
+    };
+  }
+
+  @Put('admin/providers/:provider/status')
+  @ApiOperation({
+    operationId: 'setPaymentProviderStatus',
+    summary: 'Switch a provider off or on for every client app (kill switch)',
+    description:
+      'Off: new payments of every client app skip this provider; the next connection by priority takes over, and a payment that names this provider fails with PROVIDER_NOT_AVAILABLE. Old payments keep using it for status checks, webhooks and refunds. Needs x-admin-actor (400 ADMIN_ACTOR_REQUIRED without it). Audit logged.',
+  })
+  @ApiParam({ name: 'provider', example: 'telr' })
+  @ApiBody({
+    type: SetProviderStatusDto,
+    examples: {
+      'Switch off': { value: { enabled: false, reason: 'Telr outage' } },
+      'Switch on again': { value: { enabled: true } },
+    },
+  })
+  @ApiOkResponse({ type: ProviderStatusDto, description: 'The new status.' })
+  @ApiStandardErrors(400, 401, 404)
+  async setStatus(
+    @Param('provider') provider: string,
+    @Body() body: SetProviderStatusDto,
+    @CurrentAdmin() admin: AuditContext,
+  ): Promise<ProviderStatusDto> {
+    const setting = await this.setProviderStatus.execute(provider, body, admin);
+    return {
+      provider: setting.provider,
+      isEnabled: setting.isEnabled,
+      reason: setting.reason,
+      updatedAt: setting.updatedAt,
+    };
+  }
+
+  @Get('admin/client-apps/:clientAppId/routing')
+  @ApiOperation({
+    operationId: 'previewClientAppRouting',
+    summary: 'Which gateway a new payment would use now',
+    description:
+      'Runs the same selection as a new payment (enabled, mode, currency, priority, fallback, kill switch) and changes nothing. Use it before and after switching an app to another gateway.',
+  })
+  @ApiOkResponse({
+    type: RoutingPreviewDto,
+    description:
+      'The connections in the order they would be tried, or why none fits.',
+  })
+  @ApiStandardErrors(400, 401, 404)
+  async routing(
+    @Param('clientAppId', uuid) clientAppId: string,
+    @Query() query: RoutingQueryDto,
+  ): Promise<RoutingPreviewDto> {
+    const preview = await this.previewRouting.execute(
+      clientAppId,
+      query.mode,
+      query.currency,
+    );
+    return {
+      mode: query.mode,
+      currency: query.currency,
+      connections: preview.connections.map((c) => this.toDto(c)),
+      error: preview.error,
     };
   }
 
@@ -183,7 +261,7 @@ export class AdminGatewayConnectionsController {
     operationId: 'updateGatewayConnection',
     summary: 'Change routing or replace credentials',
     description:
-      'Enable or disable, change priority or fallback, currencies, connected accounts, or replace the credentials. This is how an app switches gateway without a deploy.',
+      'Enable or disable, change priority or fallback, currencies, connected accounts, or replace the credentials. This is how an app switches gateway without a deploy. New credentials must belong to the same merchant account once the connection has payments (409 GATEWAY_ACCOUNT_CHANGE_NOT_ALLOWED): create a new connection for another account.',
   })
   @ApiBody({
     type: UpdateGatewayConnectionDto,
@@ -197,7 +275,7 @@ export class AdminGatewayConnectionsController {
     type: GatewayConnectionDto,
     description: 'The updated connection.',
   })
-  @ApiStandardErrors(400, 401, 404, 422)
+  @ApiStandardErrors(400, 401, 404, 409, 422)
   async update(
     @Param('clientAppId', uuid) clientAppId: string,
     @Param('connectionId', uuid) connectionId: string,

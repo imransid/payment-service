@@ -12,11 +12,11 @@ describe('toOutcome', () => {
     ...overrides,
   });
 
-  it('keeps a held payment pending: authorised at the gateway is not paid, and not failed', () => {
+  it('passes a hold through (not paid, not failed), with no failure code', () => {
     expect(
       toOutcome(status({ status: 'ON_HOLD', providerStatus: '2' })),
     ).toEqual({
-      status: 'PENDING',
+      status: 'ON_HOLD',
       paidAmount: undefined,
       providerOrderId: undefined,
       providerTransactionId: undefined,

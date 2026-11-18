@@ -12,7 +12,7 @@ A curated collection for testing the payment service by hand (Postman) or from t
 
 1. **Import the collection:** in Postman, File > Import, pick `payment-service.postman_collection.json`.
 2. **Import an environment:** import `local.postman_environment.json` (and staging if you need it), then select it in the top right.
-3. **Fill the secrets:** open the environment and put `adminKey`, `apiKey` and `kashierPaymentApiKey` in the **Current value** column. Current values stay on your machine and are never written back to these files, so secrets never reach git.
+3. **Fill the secrets:** open the environment and put `adminKey`, `apiKey` and `kashierPaymentApiKey` in the **Current value** column. For Telr, optionally `telrStoreId`, `telrAuthKey` and `telrAdviceSecret` (your Telr test store; placeholders are used when empty). Current values stay on your machine and are never written back to these files, so secrets never reach git.
 4. **Run "00 Setup (admin)":** it creates a client app, a gateway connection and a webhook URL pointing at the built-in test receiver. It saves `clientAppId`, `apiKey`, `gatewayConnectionId` and `webhookSigningSecret` for the next folders.
 5. **Run the other folders in order:** each request saves the ids the next one needs. The only manual step is paying in the browser in "01 Happy path".
 

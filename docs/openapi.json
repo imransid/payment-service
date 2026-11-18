@@ -2428,7 +2428,7 @@
     },
     "/v1/admin/providers": {
       "get": {
-        "description": "The gateway adapters in this deployment, what they can do, and which credential fields they need.",
+        "description": "The gateway adapters in this deployment, what they can do, which credential fields they need, and whether they are switched off (kill switch).",
         "operationId": "listPaymentProviders",
         "parameters": [
           {
@@ -2511,6 +2511,317 @@
           }
         ],
         "summary": "List available payment providers",
+        "tags": [
+          "Admin: Gateway Connections"
+        ]
+      }
+    },
+    "/v1/admin/providers/{provider}/status": {
+      "put": {
+        "description": "Off: new payments of every client app skip this provider; the next connection by priority takes over, and a payment that names this provider fails with PROVIDER_NOT_AVAILABLE. Old payments keep using it for status checks, webhooks and refunds. Needs x-admin-actor (400 ADMIN_ACTOR_REQUIRED without it). Audit logged.",
+        "operationId": "setPaymentProviderStatus",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "telr",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProviderStatusDto"
+              },
+              "examples": {
+                "Switch off": {
+                  "value": {
+                    "enabled": false,
+                    "reason": "Telr outage"
+                  }
+                },
+                "Switch on again": {
+                  "value": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Slow down and retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "TOO_MANY_REQUESTS",
+                    "message": "Too many requests"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Switch a provider off or on for every client app (kill switch)",
+        "tags": [
+          "Admin: Gateway Connections"
+        ]
+      }
+    },
+    "/v1/admin/client-apps/{clientAppId}/routing": {
+      "get": {
+        "description": "Runs the same selection as a new payment (enabled, mode, currency, priority, fallback, kill switch) and changes nothing. Use it before and after switching an app to another gateway.",
+        "operationId": "previewClientAppRouting",
+        "parameters": [
+          {
+            "name": "x-admin-actor",
+            "in": "header",
+            "description": "Optional: who is doing this (for example your name). Recorded in the audit log.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "rafa"
+            }
+          },
+          {
+            "name": "clientAppId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "live",
+              "type": "string",
+              "enum": [
+                "test",
+                "live"
+              ]
+            }
+          },
+          {
+            "name": "currency",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[A-Z]{3}$",
+              "example": "EGP",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connections in the order they would be tried, or why none fits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingPreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Slow down and retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "TOO_MANY_REQUESTS",
+                    "message": "Too many requests"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-key": []
+          }
+        ],
+        "summary": "Which gateway a new payment would use now",
         "tags": [
           "Admin: Gateway Connections"
         ]
@@ -2981,7 +3292,7 @@
         ]
       },
       "patch": {
-        "description": "Enable or disable, change priority or fallback, currencies, connected accounts, or replace the credentials. This is how an app switches gateway without a deploy.",
+        "description": "Enable or disable, change priority or fallback, currencies, connected accounts, or replace the credentials. This is how an app switches gateway without a deploy. New credentials must belong to the same merchant account once the connection has payments (409 GATEWAY_ACCOUNT_CHANGE_NOT_ALLOWED): create a new connection for another account.",
         "operationId": "updateGatewayConnection",
         "parameters": [
           {
@@ -3095,6 +3406,23 @@
                   "error": {
                     "code": "NOT_FOUND",
                     "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "CONFLICT",
+                    "message": "Conflict with the current state"
                   },
                   "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
                 }
@@ -5388,6 +5716,134 @@
         ]
       }
     },
+    "/v1/webhooks/{provider}": {
+      "post": {
+        "description": "Called by the gateway, not by your app. For gateways whose webhook URL is set once per merchant account in their dashboard (Telr: the Transaction Advice URL, form or JSON body). Our order reference in the body (Telr: tran_cartid) leads to the payment attempt, and that attempt's connection checks the signature (Telr: tran_check, and tran_store must be the connection's store). After a valid webhook the real status is fetched from the gateway before anything changes. A repeated event gets an empty 200. Use the webhookUrl shown on the gateway connection.",
+        "operationId": "receiveProviderAccountWebhook",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "telr",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted (processed, or nothing to do). Empty body."
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Request validation failed"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid API key"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or it belongs to another client app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Slow down and retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "TOO_MANY_REQUESTS",
+                    "message": "Too many requests"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Quote the correlationId when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "Internal server error"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (for example the database) is down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                },
+                "example": {
+                  "error": {
+                    "code": "SERVICE_UNAVAILABLE",
+                    "message": "Service unavailable"
+                  },
+                  "correlationId": "3f2c9a4e-8d1b-4c6f-9e2a-5b7d0c1e4f6a"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Receive a webhook from a gateway with one URL per merchant account",
+        "tags": [
+          "Provider Webhooks"
+        ]
+      }
+    },
     "/v1/admin/webhook-events": {
       "get": {
         "description": "Events waiting for, or done with, delivery to client apps, newest first. Filter by client app, status (FAILED shows the ones that gave up), payment or type.",
@@ -6866,6 +7322,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "false: switched off with the kill switch. New payments skip it; old ones keep using it.",
+            "example": true
+          },
+          "disabledReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why it was switched off.",
+            "example": null
           }
         },
         "required": [
@@ -6875,7 +7342,8 @@
           "connectedAccounts",
           "currencies",
           "methods",
-          "credentialFields"
+          "credentialFields",
+          "isEnabled"
         ]
       },
       "PaymentProviderListDto": {
@@ -6892,85 +7360,51 @@
           "items"
         ]
       },
-      "CreateGatewayConnectionDto": {
+      "SetProviderStatusDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "false switches the provider off for new payments of every client app.",
+            "example": false
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, shown to admins. Kept only while the provider is switched off.",
+            "maxLength": 200,
+            "example": "Telr outage"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "ProviderStatusDto": {
         "type": "object",
         "properties": {
           "provider": {
             "type": "string",
-            "description": "Adapter name. See GET /v1/admin/providers for the list.",
-            "maxLength": 40,
-            "example": "kashier"
-          },
-          "mode": {
-            "description": "test connections are used by test API keys only, live by live keys only.",
-            "enum": [
-              "test",
-              "live"
-            ],
-            "type": "string",
-            "example": "test"
-          },
-          "label": {
-            "type": "string",
-            "description": "A note, for example which merchant account this is.",
-            "maxLength": 100,
-            "example": "Kashier test account"
-          },
-          "credentials": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Provider-specific secrets. Encrypted at rest and never returned by any endpoint.",
-            "example": {
-              "secretKey": "<kashier secret key>",
-              "apiKey": "<kashier payment api key>",
-              "merchantId": "MID-12345-678"
-            }
+            "example": "telr"
           },
           "isEnabled": {
             "type": "boolean",
-            "default": true,
-            "example": true
-          },
-          "priority": {
-            "type": "number",
-            "description": "Lower number is tried first.",
-            "default": 100,
-            "minimum": 1,
-            "maximum": 10000,
-            "example": 10
-          },
-          "isFallback": {
-            "type": "boolean",
-            "description": "May be tried when a higher priority connection fails to create a checkout.",
-            "default": false,
             "example": false
           },
-          "supportedCurrencies": {
-            "description": "ISO 4217 codes. Default: everything the provider supports.",
-            "maxItems": 20,
-            "example": [
-              "EGP",
-              "USD"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[A-Z]{3}$"
-            }
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": "Telr outage"
           },
-          "supportsConnectedAccounts": {
-            "type": "boolean",
-            "description": "Allow marketplace payments with a payee providerAccountRef (Kashier connected accounts).",
-            "default": false,
-            "example": false
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-11-18T10:00:00.000Z"
           }
         },
         "required": [
           "provider",
-          "mode",
-          "credentials"
+          "isEnabled",
+          "updatedAt"
         ]
       },
       "GatewayConnectionDto": {
@@ -7062,6 +7496,143 @@
           "webhookUrl",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "RoutingErrorDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "NO_GATEWAY_AVAILABLE"
+          },
+          "message": {
+            "type": "string",
+            "example": "No enabled live gateway connection supports EGP"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "RoutingPreviewDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "live"
+          },
+          "currency": {
+            "type": "string",
+            "example": "EGP"
+          },
+          "connections": {
+            "description": "What a new payment would try now, in order: primary first, then fallbacks.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GatewayConnectionDto"
+            }
+          },
+          "error": {
+            "nullable": true,
+            "description": "Why no connection fits, or null.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RoutingErrorDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "currency",
+          "connections"
+        ]
+      },
+      "CreateGatewayConnectionDto": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Adapter name. See GET /v1/admin/providers for the list.",
+            "maxLength": 40,
+            "example": "kashier"
+          },
+          "mode": {
+            "description": "test connections are used by test API keys only, live by live keys only.",
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string",
+            "example": "test"
+          },
+          "label": {
+            "type": "string",
+            "description": "A note, for example which merchant account this is.",
+            "maxLength": 100,
+            "example": "Kashier test account"
+          },
+          "credentials": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Provider-specific secrets. Encrypted at rest and never returned by any endpoint.",
+            "example": {
+              "secretKey": "<kashier secret key>",
+              "apiKey": "<kashier payment api key>",
+              "merchantId": "MID-12345-678"
+            }
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "default": true,
+            "example": true
+          },
+          "priority": {
+            "type": "number",
+            "description": "Lower number is tried first.",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 10
+          },
+          "isFallback": {
+            "type": "boolean",
+            "description": "May be tried when a higher priority connection fails to create a checkout.",
+            "default": false,
+            "example": false
+          },
+          "supportedCurrencies": {
+            "description": "ISO 4217 codes. Default: everything the provider supports.",
+            "maxItems": 20,
+            "example": [
+              "EGP",
+              "USD"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          "supportsConnectedAccounts": {
+            "type": "boolean",
+            "description": "Allow marketplace payments with a payee providerAccountRef (Kashier connected accounts).",
+            "default": false,
+            "example": false
+          }
+        },
+        "required": [
+          "provider",
+          "mode",
+          "credentials"
         ]
       },
       "GatewayConnectionListDto": {
@@ -7537,6 +8108,15 @@
             "description": "Why the payment needs review (only for REQUIRES_REVIEW, or after one).",
             "example": null
           },
+          "pendingReason": {
+            "nullable": true,
+            "description": "Why a PENDING payment is still pending. ON_HOLD: the gateway authorised it but holds it for\nmanual review in its dashboard. It ends as SUCCEEDED or FAILED once the merchant decides.",
+            "enum": [
+              "ON_HOLD"
+            ],
+            "type": "string",
+            "example": null
+          },
           "attempts": {
             "type": "array",
             "items": {
@@ -7947,6 +8527,15 @@
             "type": "string",
             "nullable": true,
             "description": "Why the payment needs review (only for REQUIRES_REVIEW, or after one).",
+            "example": null
+          },
+          "pendingReason": {
+            "nullable": true,
+            "description": "Why a PENDING payment is still pending. ON_HOLD: the gateway authorised it but holds it for\nmanual review in its dashboard. It ends as SUCCEEDED or FAILED once the merchant decides.",
+            "enum": [
+              "ON_HOLD"
+            ],
+            "type": "string",
             "example": null
           },
           "createdAt": {

@@ -41,6 +41,7 @@ export function toPaymentDto(payment: Payment): PaymentDto {
     refundedAmount: payment.refundedAmount.amountMinor,
     refundableAmount: payment.refundableAmount.amountMinor,
     reviewReason: payment.reviewReason,
+    pendingReason: payment.pendingAttempt?.pendingReason ?? null,
     attempts: payment.attempts.map(toAttemptDto),
     refunds: payment.refunds.map(toRefundDto),
     createdAt: payment.createdAt,

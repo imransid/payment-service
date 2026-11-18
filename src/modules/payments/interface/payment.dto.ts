@@ -333,6 +333,18 @@ export class PaymentDto {
   @ApiPropertyOptional({ example: null, nullable: true, type: String })
   reviewReason: string | null;
 
+  /**
+   * Why a PENDING payment is still pending. ON_HOLD: the gateway authorised it but holds it for
+   * manual review in its dashboard. It ends as SUCCEEDED or FAILED once the merchant decides.
+   */
+  @ApiPropertyOptional({
+    example: null,
+    nullable: true,
+    enum: ['ON_HOLD'],
+    type: String,
+  })
+  pendingReason: 'ON_HOLD' | null;
+
   @ApiProperty({ type: [PaymentAttemptDto] })
   attempts: PaymentAttemptDto[];
 

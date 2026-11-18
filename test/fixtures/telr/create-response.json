@@ -1,0 +1,7 @@
+{
+  "method": "create",
+  "order": {
+    "ref": "OrderRef",
+    "url": "https://secure.telr.com/gateway/process.html?o=OrderRef"
+  }
+}

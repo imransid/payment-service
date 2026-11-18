@@ -1,6 +1,7 @@
 /** Domain events from spec section 5. Each becomes an outbox row, then a signed webhook to the client app. */
 export const PAYMENT_EVENT_TYPES = [
   'PaymentCreated',
+  'PaymentOnHold',
   'PaymentSucceeded',
   'PaymentFailed',
   'PaymentExpired',

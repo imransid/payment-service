@@ -198,6 +198,12 @@ enum AttemptStatus {
   CANCELLED
 }
 
+/// Why a PENDING attempt is still pending, when the gateway says more than "pending".
+enum AttemptPendingReason {
+  /// Authorised but held for manual review at the gateway. Not paid, not failed.
+  ON_HOLD
+}
+
 /// One checkout session at one gateway. A payment can have several (retries, fallback).
 model PaymentAttempt {
   id                    String        @id @db.Uuid
@@ -212,6 +218,8 @@ model PaymentAttempt {
   providerTransactionId String?
   checkoutUrl           String?
   status                AttemptStatus
+  /// Set only while the attempt is PENDING for a known reason. Cleared when it leaves PENDING.
+  pendingReason         AttemptPendingReason?
   failureCode           String?
   failureMessage        String?
   paidAmountMinor       BigInt?
@@ -229,8 +237,23 @@ model PaymentAttempt {
 
   @@index([paymentId])
   @@index([providerSessionId])
+  /// One gateway session (Kashier session id, Telr order ref) belongs to one attempt only.
+  @@unique([provider, providerSessionId])
   @@index([status, createdAt])
   @@map("payment_attempts")
+}
+
+/// Deployment-wide switch per gateway adapter. No row means enabled.
+model ProviderSetting {
+  /// Adapter name, for example "telr".
+  provider  String   @id
+  isEnabled Boolean  @default(true)
+  /// Why it was switched off. Shown to admins.
+  reason    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("provider_settings")
 }
 
 enum RefundStatus {
